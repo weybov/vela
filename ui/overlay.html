@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Vela</title>
+<link rel="stylesheet" href="vela.css">
+<script src="store.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; background: var(--g1c); color: var(--gee); user-select: none; }
+  body { border: 1px solid var(--g2f); border-radius: 12px; }
+  #root { height: 100%; }
+  #root.in { animation: in .16s cubic-bezier(.2,.8,.2,1); }
+  @keyframes in { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+  #root.slide { animation: slide .26s cubic-bezier(.2,.8,.2,1); }
+  @keyframes slide { from { opacity: 0; transform: translateY(-18px); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; }
+
+  .pv { padding: 12px 14px 10px; }
+  .pv .title { font-size: 13px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pv .url { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 11.5px; color: var(--g8a); }
+  .pv .url img { width: 14px; height: 14px; border-radius: 3px; }
+  .pv-img { display: block; width: 100%; height: 158px; object-fit: cover; object-position: top; border-top: 1px solid var(--g2a); }
+
+  .menu { padding: 6px; }
+  .mi { height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--gdd); }
+  .mi .ic { width: 16px; display: grid; place-items: center; color: var(--g99); }
+  .mi .lb { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mi .key { font-size: 11.5px; color: var(--g6f); }
+  .mi .chk { width: 16px; height: 16px; color: var(--acc); }
+  .mi.sel { background: var(--g2a); color: var(--gff); }
+  .mi.sel .ic { color: var(--gff); }
+  .mi.danger { color: #ff8a80; }
+  .mi.danger .ic { color: #ff8a80; }
+  .mi.off { opacity: .4; }
+  .sep { height: 1px; background: var(--g2c); margin: 4px 6px; }
+
+  .dl-head { height: 50px; display: flex; align-items: center; padding: 0 10px 0 18px; font-size: 15px; font-weight: 600; }
+  .dl-head .sp { flex: 1; }
+  .hb { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--gaa); background: none; border: 0; }
+  .hb:hover { background: var(--g2a); color: var(--gff); }
+  .dl-list { padding: 0 8px; max-height: 372px; overflow-y: auto; }
+  .dl { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; min-height: 62px; }
+  .dl:hover { background: var(--g24); }
+  .dl .fi { width: 34px; height: 34px; border-radius: 9px; background: var(--g2a); display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: var(--gcc); letter-spacing: .3px; flex: none; text-transform: uppercase; }
+  .dl.done .fi { background: var(--acc-a); color: var(--acc); }
+  .dl.bad .fi { background: #3a2020; color: #ff8a80; }
+  .dl .body { flex: 1; min-width: 0; }
+  .dl .name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl .meta { font-size: 11.5px; color: var(--g8a); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl .bar { height: 3px; border-radius: 2px; background: var(--g33); margin-top: 7px; overflow: hidden; }
+  .dl .bar i { display: block; height: 100%; background: var(--gff); border-radius: 2px; transition: width .25s; }
+  .dl .bar.ind i { width: 30% !important; animation: ind 1.2s ease-in-out infinite; }
+  @keyframes ind { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  .dl .acts { display: flex; gap: 2px; opacity: .85; }
+  .dl .acts .hb { width: 28px; height: 28px; }
+  .dl-empty { padding: 26px 18px 30px; text-align: center; color: var(--g77); font-size: 13px; }
+  .dl-foot { border-top: 1px solid var(--g2a); margin-top: 6px; }
+  .dl-foot button { width: 100%; height: 44px; background: none; border: 0; color: var(--gcc); font-size: 13px; }
+  .dl-foot button:hover { background: var(--g24); color: var(--gff); }
+
+  .dg { padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .dg .host { font-size: 12px; color: var(--g8a); display: flex; align-items: center; gap: 8px; }
+  .dg .host img { width: 16px; height: 16px; border-radius: 4px; }
+  .dg .msg { font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; user-select: text; }
+  .dg input { height: 38px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g11); color: var(--gff); padding: 0 12px; outline: 0; font-size: 14px; }
+  .dg input:focus { border-color: var(--g5a); }
+  .dg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+  .btn { height: 34px; padding: 0 18px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g26); color: var(--gee); font-size: 13px; }
+  .btn:hover { background: var(--g2e); }
+  .btn.pri { background: var(--gff); color: var(--g11); border-color: var(--gff); font-weight: 600; }
+  .btn.pri:hover { background: var(--ge6); }
+  .btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .btn.ghost { background: none; border-color: transparent; color: #ff8a80; padding: 0 10px; }
+  .btn.ghost:hover { background: #2a1d1d; }
+
+  .fm { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .fh { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+  .fh svg { color: var(--gff); fill: var(--gff); }
+  .fm label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--g88); }
+  .fm input, .fm select { height: 36px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g11); color: var(--gff); padding: 0 11px; outline: 0; font: inherit; font-size: 13.5px; }
+  .fm input:focus, .fm select:focus { border-color: var(--g5a); }
+  .fm select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--g88) 50%), linear-gradient(135deg, var(--g88) 50%, transparent 50%); background-position: calc(100% - 16px) 15px, calc(100% - 11px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .mi .pin { width: 26px; height: 26px; margin: 0 -6px 0 6px; border-radius: 7px; display: grid; place-items: center; color: var(--g66); opacity: 0; transition: opacity .12s, background-color .12s, color .12s; }
+  .mi:hover .pin, .mi.sel .pin, .mi .pin.on { opacity: 1; }
+  .mi .pin:hover { background: var(--g33); color: var(--gff); }
+  .mi .pin.on { color: var(--acc); }
+  .mi .pin.on svg { fill: currentColor; }
+  .fm .nt { font-size: 13px; color: var(--gaa); line-height: 1.5; white-space: pre-wrap; }
+  .fm .btns { display: flex; gap: 8px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { invoke } = window.__TAURI__.core;
+const { listen, emitTo } = window.__TAURI__.event;
+const root = document.getElementById('root');
+let kind = null, menuItems = [], sel = -1, dialog = null, lastList = [];
+const speed = new Map();
+
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/>',
+  bar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+  code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  translate: '<path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/>',
+  cursor: '<path d="M9 4h6M9 20h6M12 4v16"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
+  puzzle: '<path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  x: '<path d="M7 7l10 10M17 7L7 17"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
+  retry: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+};
+const icon = (n, s = 16) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[n] || ''}</svg>`;
+
+function act(id, data) { emitTo('ui', 'ov-action', { id, data }); }
+function hide() { kind = null; invoke('overlay_hide'); }
+function fit() { requestAnimationFrame(() => invoke('overlay_fit', { h: Math.ceil(root.scrollHeight) + 2 })); }
+function animate(slide) {
+  root.classList.remove('in', 'slide'); void root.offsetWidth;
+  root.classList.add(slide ? 'slide' : 'in');
+}
+
+listen('ov', ({ payload: p }) => {
+  const fresh = p.kind !== kind || p.kind === 'preview' || p.kind === 'dialog';
+  kind = p.kind;
+  if (p.kind === 'preview') renderPreview(p);
+  else if (p.kind === 'menu') renderMenu(p.items);
+  else if (p.kind === 'downloads') renderDownloads(p.list);
+  else if (p.kind === 'dialog') renderDialog(p);
+  else if (p.kind === 'bm-edit') renderBmEdit(p);
+  else if (p.kind === 'folder-edit') renderFolderEdit(p);
+  else if (p.kind === 'notice') renderNotice(p);
+  if (fresh) animate(p.kind === 'downloads');
+});
+
+function renderPreview(p) {
+  root.innerHTML = `<div class="pv"><div class="title"></div><div class="url"><img alt=""><span></span></div></div>` +
+    (p.img ? `<img class="pv-img" alt="">` : '');
+  root.querySelector('.title').textContent = p.title;
+  root.querySelector('.url span').textContent = p.url;
+  const fav = root.querySelector('.url img');
+  fav.src = p.fav; fav.onerror = () => fav.remove();
+  if (p.img) root.querySelector('.pv-img').src = p.img;
+}
+
+function renderMenu(items) {
+  menuItems = items; sel = -1;
+  root.innerHTML = '<div class="menu">' + items.map((it, i) => it.sep ? '<div class="sep"></div>' :
+    `<div class="mi${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}" data-i="${i}">` +
+    `<span class="ic">${it.img ? `<img src="${escHtml(it.img)}" alt="" style="width:16px;height:16px;border-radius:3px" onerror="this.style.visibility='hidden'">` : it.icon ? icon(it.icon) : ''}</span><span class="lb">${escHtml(it.label)}</span>` +
+    (it.check ? `<span class="chk">${icon('check')}</span>` : '') +
+    (it.pin !== undefined ? `<span class="pin${it.pin ? ' on' : ''}" data-pin title="${it.pin ? 'Открепить' : 'Закрепить на панели'}">${icon('pin')}</span>` : '') +
+    (it.key ? `<span class="key">${escHtml(it.key)}</span>` : '') + '</div>').join('') + '</div>';
+  fit();
+}
+function pick(i) {
+  const it = menuItems[i];
+  if (!it || it.sep || it.disabled) return;
+  hide();
+  act(it.id, it.data);
+}
+function moveSel(d) {
+  const idx = menuItems.map((it, i) => (!it.sep && !it.disabled ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return;
+  const cur = idx.indexOf(sel);
+  sel = idx[(cur + d + idx.length) % idx.length];
+  root.querySelectorAll('.mi').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel));
+}
+root.addEventListener('mousemove', (e) => {
+  if (kind !== 'menu') return;
+  const row = e.target.closest('.mi');
+  const i = row && !row.classList.contains('off') ? +row.dataset.i : -1;
+  if (i !== sel) { sel = i; root.querySelectorAll('.mi').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel)); }
+});
+root.addEventListener('click', (e) => {
+  const pin = kind === 'menu' && e.target.closest('[data-pin]');
+  if (pin) {
+    const it = menuItems[+pin.closest('.mi').dataset.i];
+    pin.classList.toggle('on');
+    pin.title = pin.classList.contains('on') ? 'Открепить' : 'Закрепить на панели';
+    act('ext-pin', it.data);
+    return;
+  }
+  if (kind === 'menu') { const row = e.target.closest('.mi'); if (row) pick(+row.dataset.i); }
+});
+root.addEventListener('contextmenu', (e) => {
+  const row = kind === 'menu' && e.target.closest('.mi');
+  const it = row && menuItems[+row.dataset.i];
+  if (!it || !it.ctx) return;
+  renderMenu([
+    { id: 'bm-open', label: 'Открыть', data: it.data, icon: 'open' },
+    { id: 'bm-newtab', label: 'Открыть в новой вкладке', data: it.data, icon: 'plus' },
+    { id: 'bm-edit', label: 'Изменить…', data: it.data, icon: 'edit' },
+    { id: 'bm-unfolder', label: 'Переместить на панель', data: it.data, icon: 'bar' },
+    { sep: true },
+    { id: 'bm-remove', label: 'Удалить', data: it.data, danger: true, icon: 'trash' },
+  ]);
+});
+
+const ext = (name) => { const m = /\.([a-z0-9]{1,5})$/i.exec(name || ''); return m ? m[1] : 'файл'; };
+function dlMeta(d) {
+  if (d.state === 'done') return `${fmtBytes(d.total || d.received)} · ${hostOf(d.url) || 'готово'}`;
+  if (d.state === 'canceled') return 'Отменено';
+  if (d.state === 'failed') return 'Ошибка загрузки';
+  const s = speed.get(d.id + ':' + d.started);
+  const sp = s && s.bps > 0 ? ` · ${fmtBytes(s.bps)}/с` : '';
+  if (d.state === 'paused') return `Пауза · ${fmtBytes(d.received)}${d.total ? ' из ' + fmtBytes(d.total) : ''}`;
+  return `${fmtBytes(d.received)}${d.total ? ' из ' + fmtBytes(d.total) : ''}${sp}`;
+}
+function trackSpeed(d) {
+  const k = d.id + ':' + d.started, now = Date.now();
+  const s = speed.get(k);
+  if (!s) { speed.set(k, { t: now, got: d.received, bps: 0 }); return; }
+  const dt = (now - s.t) / 1000;
+  if (dt >= 0.8) {
+    const inst = (d.received - s.got) / dt;
+    s.bps = s.bps ? s.bps * 0.6 + inst * 0.4 : inst;
+    s.t = now; s.got = d.received;
+  }
+}
+function renderDownloads(list) {
+  lastList = list;
+  list.forEach((d) => d.state === 'progress' && trackSpeed(d));
+  const rows = list.map((d, i) => {
+    const pct = d.total > 0 ? Math.min(100, (d.received / d.total) * 100) : 0;
+    const cls = d.state === 'done' ? 'done' : (d.state === 'failed' || d.state === 'canceled') ? 'bad' : '';
+    let acts = '';
+    if (d.state === 'progress') acts = `<button class="hb" data-a="pause" title="Пауза">${icon('pause', 14)}</button><button class="hb" data-a="cancel" title="Отменить">${icon('x', 14)}</button>`;
+    else if (d.state === 'paused') acts = `<button class="hb" data-a="resume" title="Продолжить">${icon('play', 14)}</button><button class="hb" data-a="cancel" title="Отменить">${icon('x', 14)}</button>`;
+    else if (d.state === 'done') acts = `<button class="hb" data-a="folder" title="Показать в папке">${icon('folder', 14)}</button><button class="hb" data-a="remove" title="Убрать из списка">${icon('x', 14)}</button>`;
+    else acts = `<button class="hb" data-a="remove" title="Убрать из списка">${icon('x', 14)}</button>`;
+    const bar = d.state === 'progress' || d.state === 'paused'
+      ? `<div class="bar${d.total > 0 ? '' : ' ind'}"><i style="width:${pct}%"></i></div>` : '';
+    return `<div class="dl ${cls}" data-i="${i}"><div class="fi">${escHtml(ext(d.name).slice(0, 4))}</div>` +
+      `<div class="body"><div class="name" title="${escHtml(d.path)}">${escHtml(d.name || 'Файл')}</div>` +
+      `<div class="meta">${escHtml(dlMeta(d))}</div>${bar}</div><div class="acts">${acts}</div></div>`;
+  }).join('');
+  root.innerHTML = `<div class="dl-head">Загрузки<span class="sp"></span>` +
+    `<button class="hb" data-a="all" title="Все загрузки">${icon('open', 15)}</button></div>` +
+    `<div class="dl-list">${rows || '<div class="dl-empty">Здесь появятся скачанные файлы</div>'}</div>` +
+    `<div class="dl-foot"><button data-a="all">Все загрузки</button></div>`;
+  fit();
+}
+root.addEventListener('click', async (e) => {
+  if (kind !== 'downloads') return;
+  const b = e.target.closest('[data-a]');
+  const row = e.target.closest('.dl');
+  const d = row ? lastList[+row.dataset.i] : null;
+  if (!b) { if (d && d.state === 'done') invoke('download_action', { id: d.id, action: 'open', path: d.path }); return; }
+  const a = b.dataset.a;
+  if (a === 'all') { hide(); act('downloads'); return; }
+  if (!d) return;
+  if (a === 'remove') act('dl-remove', { id: d.id, started: d.started });
+  else invoke('download_action', { id: d.id, action: a, path: d.path });
+});
+document.addEventListener('mouseenter', () => act('hover', true));
+document.addEventListener('mouseleave', () => act('hover', false));
+
+function renderDialog(p) {
+  dialog = p.dialog;
+  const d = dialog;
+  const titles = { alert: 'сообщает', confirm: 'спрашивает', prompt: 'просит ввести', beforeunload: '' };
+  const msg = d.kind === 'beforeunload' ? 'Покинуть сайт? Внесённые изменения могут не сохраниться.' : d.message;
+  root.innerHTML = `<div class="dg"><div class="host"><img alt=""><span></span></div><div class="msg"></div>` +
+    (d.kind === 'prompt' ? '<input id="dgIn" spellcheck="false">' : '') +
+    `<div class="btns">${d.kind === 'alert' ? '' : `<button class="btn" id="dgNo">${d.kind === 'beforeunload' ? 'Остаться' : 'Отмена'}</button>`}` +
+    `<button class="btn pri" id="dgOk">${d.kind === 'beforeunload' ? 'Покинуть' : 'OK'}</button></div></div>`;
+  const fav = root.querySelector('.host img');
+  fav.src = favService(p.host); fav.onerror = () => fav.remove();
+  root.querySelector('.host span').textContent = d.kind === 'beforeunload' ? p.host : `${p.host} ${titles[d.kind]}`;
+  root.querySelector('.msg').textContent = msg;
+  const input = root.querySelector('#dgIn');
+  if (input) input.value = d.defaultText || '';
+  root.querySelector('#dgOk').onclick = () => reply(true);
+  root.querySelector('#dgNo')?.addEventListener('click', () => reply(false));
+  fit();
+  setTimeout(() => (input ? (input.focus(), input.select()) : root.querySelector('#dgOk').focus()), 30);
+}
+function reply(ok) {
+  if (!dialog) return;
+  const input = root.querySelector('#dgIn');
+  invoke('dialog_reply', { id: dialog.id, ok, text: input ? input.value : null });
+  dialog = null;
+  act('dialog-done');
+  hide();
+}
+
+let form = null;
+function renderBmEdit(p) {
+  form = p;
+  const title = p.mode === 'add' ? 'Новая закладка' : p.isNew ? 'Закладка добавлена' : 'Изменить закладку';
+  const opts = [{ id: '', t: 'Панель закладок' }, ...p.folders]
+    .map((f) => `<option value="${escHtml(f.id)}"${f.id === (p.parent || '') ? ' selected' : ''}>${escHtml(f.t)}</option>`).join('');
+  root.innerHTML = `<form class="fm" id="fm"><div class="fh">${icon('star', 16)}<span>${title}</span></div>` +
+    `<label>Название<input id="fT" spellcheck="false" autocomplete="off"></label>` +
+    (p.mode === 'add' ? `<label>Адрес<input id="fU" placeholder="например, habr.com" spellcheck="false" autocomplete="off"></label>` : '') +
+    `<label>Папка<select id="fF">${opts}</select></label>` +
+    `<div class="btns">${p.mode === 'edit' ? `<button type="button" class="btn ghost" id="fDel">Удалить</button>` : ''}` +
+    `<span style="flex:1"></span><button type="button" class="btn" id="fNo">Отмена</button><button class="btn pri">Готово</button></div></form>`;
+  const fT = root.querySelector('#fT');
+  fT.value = p.t;
+  root.querySelector('#fNo').onclick = () => hide();
+  root.querySelector('#fDel')?.addEventListener('click', () => { act('bm-delete', p.orig); hide(); });
+  root.querySelector('#fm').onsubmit = (e) => {
+    e.preventDefault();
+    let u = p.mode === 'add' ? root.querySelector('#fU').value.trim() : p.u;
+    if (!u) { root.querySelector('#fU').focus(); return; }
+    if (!/^[a-z]+:\/\//i.test(u)) u = 'https://' + u;
+    try { u = new URL(u).href; } catch { root.querySelector('#fU')?.focus(); return; }
+    const t = fT.value.trim() || hostOf(u) || u;
+    act('bm-save', { orig: p.orig, u, t, folder: root.querySelector('#fF').value });
+    hide();
+  };
+  fit();
+  setTimeout(() => { (p.mode === 'add' ? root.querySelector('#fU') : fT).focus(); fT.select(); }, 30);
+}
+
+function renderFolderEdit(p) {
+  form = p;
+  root.innerHTML = `<form class="fm" id="fm"><div class="fh">${icon('folder', 16)}<span>${p.id ? 'Переименовать папку' : 'Новая папка'}</span></div>` +
+    `<label>Название<input id="fT" placeholder="например, Работа" spellcheck="false" autocomplete="off"></label>` +
+    `<div class="btns"><span style="flex:1"></span><button type="button" class="btn" id="fNo">Отмена</button><button class="btn pri">${p.id ? 'Сохранить' : 'Создать'}</button></div></form>`;
+  const fT = root.querySelector('#fT');
+  fT.value = p.t;
+  root.querySelector('#fNo').onclick = () => hide();
+  root.querySelector('#fm').onsubmit = (e) => {
+    e.preventDefault();
+    const t = fT.value.trim();
+    if (!t) { fT.focus(); return; }
+    act('folder-save', { id: p.id, t });
+    hide();
+  };
+  fit();
+  setTimeout(() => { fT.focus(); fT.select(); }, 30);
+}
+
+function renderNotice(p) {
+  root.innerHTML = `<div class="fm"><div class="fh">` +
+    (p.img ? `<img src="${escHtml(p.img)}" alt="" style="width:28px;height:28px;border-radius:6px">` : icon(p.good ? 'check' : 'puzzle', 18)) +
+    `<span>${escHtml(p.title)}</span></div><div class="nt">${escHtml(p.text)}</div>` +
+    `<div class="btns"><span style="flex:1"></span>` + (p.alt ? `<button class="btn" id="nAlt">${escHtml(p.alt.label)}</button>` : '') +
+    `<button class="btn pri" id="nOk">${escHtml(p.ok || 'Готово')}</button></div></div>`;
+  root.querySelector('#nOk').onclick = () => hide();
+  root.querySelector('#nAlt')?.addEventListener('click', () => { hide(); act(p.alt.action, p.alt.data); });
+  fit();
+  setTimeout(() => root.querySelector('#nOk').focus(), 30);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (kind === 'menu') {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveSel(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
+    else if (e.key === 'Escape') hide();
+  } else if (kind === 'dialog') {
+    if (e.key === 'Enter' && !(e.target.tagName === 'BUTTON' && e.target.id === 'dgNo')) { e.preventDefault(); reply(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); reply(dialog?.kind === 'alert'); }
+  } else if (e.key === 'Escape') hide();
+});
+window.addEventListener('blur', () => {
+  if (kind === 'menu' || kind === 'downloads' || kind === 'notice') hide();
+});
+document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .msg')) e.preventDefault(); });
+</script>
+</body>
+</html>

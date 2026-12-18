@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Настройки</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="vela.css">
+<link rel="stylesheet" href="page.css">
+<script src="store.js"></script>
+<style>
+  body { display: flex; min-height: 100vh; }
+  aside { width: 250px; flex: none; padding: 34px 14px; border-right: 1px solid var(--g1d); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; }
+  aside .brand { display: flex; align-items: center; gap: 12px; padding: 0 12px 24px; font-size: 19px; font-weight: 600; }
+  aside .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .cat { height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; color: var(--ga8); cursor: default; transition: background-color .12s, color .12s; position: relative; }
+  .cat:hover { background: var(--g19); color: var(--gff); }
+  .cat.on { background: var(--g1d); color: var(--gff); }
+  .cat.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--acc); }
+  .cat svg { color: var(--g77); }
+  .cat.on svg { color: var(--gff); }
+  aside .ver { margin-top: auto; padding: 0 12px; font-size: 11.5px; color: var(--g55); }
+
+  main { flex: 1; min-width: 0; }
+  .wrap { max-width: 720px; margin: 0; padding: 40px 44px 80px; }
+  section { display: none; }
+  section.on { display: block; animation: sec .22s ease-out; }
+  @keyframes sec { from { opacity: 0; transform: translateY(6px); } }
+  section h1 { margin-bottom: 6px; }
+  .lead { color: var(--g77); font-size: 13px; margin-bottom: 8px; }
+
+  .opt { display: flex; align-items: center; gap: 14px; padding: 12px 14px; min-height: 56px; }
+  .opt + .opt { border-top: 1px solid var(--g20); }
+  .opt .body { flex: 1; }
+  .opt .t { font-size: 14px; }
+  .opt .s { font-size: 12px; color: var(--g77); margin-top: 3px; }
+  .engines { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px; }
+  .eng { height: 78px; border-radius: 12px; border: 1px solid var(--g26); background: var(--g1b); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; font-size: 12.5px; color: var(--gbb); cursor: default; transition: border-color .15s, background-color .15s, color .15s; }
+  .eng img { width: 22px; height: 22px; border-radius: 5px; }
+  .eng:hover { background: var(--g21); color: var(--gff); }
+  .eng.on { border-color: var(--gff); color: var(--gff); background: var(--g22); }
+  .sw { width: 40px; height: 24px; border-radius: 12px; background: var(--g33); position: relative; flex: none; transition: background-color .2s; cursor: default; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--gff); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .sw.on { background: var(--acc); }
+  .sw.on::after { transform: translateX(16px); }
+
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; }
+  .mode { border-radius: 12px; border: 1px solid var(--g26); background: var(--g1b); padding: 12px; cursor: default; transition: border-color .15s, background-color .15s; }
+  .mode:hover { background: var(--g21); }
+  .mode.on { border-color: var(--gff); background: var(--g22); }
+  .mode .pic { height: 62px; border-radius: 8px; background: var(--g0e); border: 1px solid var(--g26); overflow: hidden; display: flex; flex-direction: column; }
+  .mode .pic i { display: block; height: 9px; background: var(--g2a); }
+  .mode .pic b { display: flex; gap: 4px; padding: 4px 6px; background: var(--g1f); }
+  .mode .pic b::before, .mode .pic b::after { content: ""; width: 18px; height: 5px; border-radius: 2px; background: var(--g55); }
+  .mode .pic u { flex: 1; }
+  .mode .t { font-size: 13px; margin-top: 10px; }
+  .mode .s { font-size: 11.5px; color: var(--g77); margin-top: 3px; line-height: 1.4; }
+  .bm-row .fav { width: 16px; height: 16px; }
+
+  .about { display: flex; align-items: center; gap: 18px; padding: 18px; }
+  .about img { width: 60px; height: 60px; border-radius: 15px; }
+  .about .t { font-size: 19px; font-weight: 600; }
+  .about .s { font-size: 12.5px; color: var(--g77); margin-top: 5px; line-height: 1.55; }
+  .keys { display: grid; grid-template-columns: 1fr auto; gap: 10px 20px; padding: 16px 18px; font-size: 13px; color: var(--gbb); }
+  .keys kbd { font-family: inherit; font-size: 11.5px; color: var(--gdd); background: var(--g23); border: 1px solid var(--g2f); border-radius: 6px; padding: 2px 7px; }
+  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px; }
+  .th { border-radius: 12px; border: 1px solid var(--g26); background: var(--g1b); padding: 10px; cursor: default; transition: border-color .15s, background-color .15s; }
+  .th:hover { background: var(--g21); }
+  .th.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+  .th .pv { height: 70px; border-radius: 8px; background: var(--b); border: 1px solid var(--l); overflow: hidden; display: flex; flex-direction: column; }
+  .th .pv i { height: 12px; background: var(--p); }
+  .th .pv b { height: 10px; margin: 5px 6px; border-radius: 5px; background: var(--l); }
+  .th .pv u { flex: 1; margin: 0 6px 6px; border-radius: 4px; background: var(--p); }
+  .th .pv.auto { background: linear-gradient(135deg, #111 50%, #eee 50%); }
+  .th .pv.auto i, .th .pv.auto u { background: linear-gradient(135deg, #1a1a1a 50%, #e2e2e4 50%); }
+  .th .t { font-size: 13px; margin-top: 9px; text-align: center; }
+  .sws { display: flex; gap: 8px; align-items: center; }
+  .sws i, .sws .custom { width: 26px; height: 26px; border-radius: 50%; cursor: default; position: relative; transition: transform .12s; flex: none; }
+  .sws i:hover, .sws .custom:hover { transform: scale(1.12); }
+  .sws i.on { box-shadow: 0 0 0 2px var(--g11), 0 0 0 4px var(--gff); }
+  .sws .custom { display: grid; place-items: center; border: 1px dashed var(--g55); color: var(--g99); overflow: hidden; }
+  .sws .custom.on { box-shadow: 0 0 0 2px var(--g11), 0 0 0 4px var(--gff); border: 0; color: #fff; }
+  .sws .custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: default; }
+  .sws .custom svg { width: 14px; height: 14px; pointer-events: none; }
+  .mode .big { height: 62px; border-radius: 8px; background: var(--g0e); border: 1px solid var(--g26); display: grid; place-items: center; font-size: 20px; font-weight: 700; color: var(--gcc); }
+  .dd { position: relative; }
+  .dd-btn { height: 38px; min-width: 220px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 6px; border-radius: 10px; border: 1px solid var(--g2c); background: var(--g14); color: var(--gee); font: inherit; font-size: 13.5px; cursor: default; transition: border-color .15s, background-color .15s; }
+  .dd-btn:hover { background: var(--g1b); border-color: var(--g3a); }
+  .dd.open .dd-btn { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-a); }
+  .dd-code { min-width: 30px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--g26); color: var(--gcc); font-size: 10.5px; font-weight: 700; display: grid; place-items: center; text-transform: uppercase; letter-spacing: .03em; }
+  .dd-val { flex: 1; text-align: left; }
+  .dd-arr { width: 16px; height: 16px; color: var(--g88); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .dd.open .dd-arr { transform: rotate(180deg); }
+  .dd-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 280px; z-index: 20; background: var(--g1a); border: 1px solid var(--g2c); border-radius: 13px; box-shadow: 0 18px 40px rgba(0,0,0,.45); padding: 6px; display: none; transform-origin: top right; }
+  .dd.open .dd-pop { display: block; animation: ddin .16s cubic-bezier(.2,.8,.2,1); }
+  .dd.up .dd-pop { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; }
+  @keyframes ddin { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+  .dd-search { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin-bottom: 4px; border-radius: 9px; background: var(--g11); border: 1px solid var(--g26); color: var(--g77); }
+  .dd-search:focus-within { border-color: var(--g44); }
+  .dd-search svg { width: 15px; height: 15px; }
+  .dd-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--gee); font: inherit; font-size: 13px; }
+  .dd-search input::placeholder { color: var(--g66); }
+  .dd-list { max-height: 300px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--g33) transparent; }
+  .dd-list::-webkit-scrollbar { width: 6px; }
+  .dd-list::-webkit-scrollbar-thumb { background: var(--g33); border-radius: 3px; }
+  .dd-list::-webkit-scrollbar-track { background: transparent; }
+  .dd-it { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-radius: 8px; font-size: 13.5px; color: var(--gcc); cursor: default; }
+  .dd-it .dd-code { min-width: 30px; height: 22px; background: var(--g22); color: var(--g99); }
+  .dd-it span:nth-child(2) { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dd-it .nat { font-size: 11.5px; color: var(--g66); }
+  .dd-it.hl { background: var(--g26); color: var(--gff); }
+  .dd-it.on { color: var(--gff); }
+  .dd-it.on .dd-code { background: var(--acc); color: #fff; }
+  .dd-it .ck { width: 16px; height: 16px; color: var(--acc); visibility: hidden; }
+  .dd-it.on .ck { visibility: visible; }
+  .dd-empty { padding: 16px 8px; text-align: center; color: var(--g66); font-size: 12.5px; }
+  .note { font-size: 12px; color: var(--g66); line-height: 1.6; margin-top: 16px; padding: 0 4px; }
+  .stores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+  .st { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 14px; background: var(--g18); border: 1px solid var(--g22); cursor: default; transition: background-color .15s, border-color .15s; text-decoration: none; color: inherit; }
+  .st:hover { background: var(--g1f); border-color: var(--g33); }
+  .st img { width: 34px; height: 34px; border-radius: 8px; }
+  .st .t { font-size: 14px; font-weight: 600; }
+  .st .s { font-size: 12px; color: var(--g77); margin-top: 3px; }
+  .st svg { margin-left: auto; color: var(--g55); }
+  .ex { min-height: 70px; }
+  .ex .row-ic { width: 38px; height: 38px; border-radius: 9px; flex: none; object-fit: contain; background: var(--g22); }
+  .ex.off .row-ic, .ex.off .body { opacity: .45; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 6px; margin-left: 8px; vertical-align: 1px; background: var(--g23); color: var(--gaa); }
+  .badge.firefox { background: #f9731626; color: #f59e4b; }
+  .badge.chrome { background: #3b82f626; color: #6b9ff5; }
+  .ex .acts { opacity: 1; align-items: center; gap: 6px; }
+  .lnk { height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--gbb); background: none; border: 0; font-family: inherit; }
+  .lnk:hover { background: var(--g2a); color: var(--gff); }
+  .lnk.on { color: var(--acc); }
+  .lnk.danger { color: #ff8a80; }
+  .ex .sw { width: 38px; height: 22px; border-radius: 11px; margin-left: 6px; }
+  .ex .sw::after { width: 16px; height: 16px; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="logo.svg" alt="">Настройки</div>
+  <div class="cat" data-s="general"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Поиск</div>
+  <div class="cat" data-s="look"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Внешний вид</div>
+  <div class="cat" data-s="translate"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/></svg>Язык и перевод</div>
+  <div class="cat" data-s="bookmarks"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>Закладки</div>
+  <div class="cat" data-s="extensions"><svg class="i" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg>Расширения</div>
+  <div class="cat" data-s="privacy"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>Конфиденциальность</div>
+  <div class="cat" data-s="about"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>О браузере</div>
+  <div class="ver">Vela 0.1.0</div>
+</aside>
+<main><div class="wrap">
+
+  <section id="general">
+    <h1>Поиск</h1>
+    <div class="lead">Где искать запросы из адресной строки и с главной страницы</div>
+    <h2>Поисковая система</h2>
+    <div class="card"><div class="engines" id="engines"></div></div>
+    <h2>Адресная строка</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">Поисковые подсказки</div><div class="s">Показывать варианты запросов при вводе в адресной строке</div></div><div class="sw" data-key="suggest"></div></div>
+    </div>
+  </section>
+
+  <section id="look">
+    <h1>Внешний вид</h1>
+    <div class="lead">Тема и цвет браузера</div>
+    <h2>Тема</h2>
+    <div class="card"><div class="themes" id="themes">
+      <div class="th" data-t="dark"><div class="pv" style="--b:#111;--p:#1a1a1a;--l:#2a2a2a"><i></i><b></b><u></u></div><div class="t">Тёмная</div></div>
+      <div class="th" data-t="light"><div class="pv" style="--b:#eee;--p:#e2e2e4;--l:#c8c8cc"><i></i><b></b><u></u></div><div class="t">Светлая</div></div>
+      <div class="th" data-t="purple"><div class="pv" style="--b:#120e1a;--p:#1c1628;--l:#33294a"><i></i><b></b><u></u></div><div class="t">Фиолетовая</div></div>
+      <div class="th" data-t="auto"><div class="pv auto" style="--b:#111;--p:#1a1a1a;--l:#2a2a2a"><i></i><b></b><u></u></div><div class="t">Как в системе</div></div>
+    </div></div>
+    <h2>Цвет акцента</h2>
+    <div class="card"><div class="opt">
+      <div class="body"><div class="t">Цвет кнопок, переключателей и выделения</div><div class="s" id="accName"></div></div>
+      <div class="sws" id="accents">
+        <i data-c="#2bb36a" style="background:#2bb36a"></i><i data-c="#3b82f6" style="background:#3b82f6"></i>
+        <i data-c="#8b5cf6" style="background:#8b5cf6"></i><i data-c="#ec4899" style="background:#ec4899"></i>
+        <i data-c="#f97316" style="background:#f97316"></i><i data-c="#ef4444" style="background:#ef4444"></i>
+        <i data-c="#14b8a6" style="background:#14b8a6"></i>
+        <label class="custom" title="Свой цвет"><input type="color" id="accCustom"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>
+      </div>
+    </div></div>
+    <h2>Горячие клавиши</h2>
+    <div class="card"><div class="keys">
+      <span>Новая вкладка</span><span><kbd>Ctrl</kbd> + <kbd>T</kbd></span>
+      <span>Закрыть вкладку</span><span><kbd>Ctrl</kbd> + <kbd>W</kbd></span>
+      <span>Следующая вкладка</span><span><kbd>Ctrl</kbd> + <kbd>Tab</kbd></span>
+      <span>Адресная строка</span><span><kbd>Ctrl</kbd> + <kbd>L</kbd></span>
+      <span>Добавить в закладки</span><span><kbd>Ctrl</kbd> + <kbd>D</kbd></span>
+      <span>Панель закладок</span><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd></span>
+      <span>История</span><span><kbd>Ctrl</kbd> + <kbd>H</kbd></span>
+      <span>Загрузки</span><span><kbd>Ctrl</kbd> + <kbd>J</kbd></span>
+      <span>Инструменты разработчика</span><span><kbd>F12</kbd></span>
+    </div></div>
+  </section>
+
+  <section id="translate">
+    <h1>Язык и перевод</h1>
+    <div class="lead">Язык интерфейса Vela и перевод сайтов</div>
+    <h2>Язык интерфейса</h2>
+    <div class="card"><div class="modes" id="uilang">
+      <div class="mode" data-l="auto"><div class="big">A</div><div class="t">Авто</div><div class="s">Как в Windows</div></div>
+      <div class="mode" data-l="ru"><div class="big">Рус</div><div class="t">Русский</div><div class="s">Русский интерфейс</div></div>
+      <div class="mode" data-l="en"><div class="big">Eng</div><div class="t">English</div><div class="s">English interface</div></div>
+    </div></div>
+    <h2>Перевод</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">Переводить на</div><div class="s">Язык для перевода страниц и выделенного текста</div></div>
+        <div class="dd" id="trLang">
+          <button type="button" class="dd-btn"><span class="dd-code"></span><span class="dd-val"></span><svg class="i dd-arr" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="dd-pop">
+            <label class="dd-search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input placeholder="Найти язык" spellcheck="false" autocomplete="off"></label>
+            <div class="dd-list"></div>
+          </div>
+        </div></div>
+      <div class="opt"><div class="body"><div class="t">Перевод выделенного текста</div><div class="s">Выделите текст на сайте — перевод появится рядом</div></div><div class="sw" data-key="trSel"></div></div>
+    </div>
+    <div class="note">Чтобы перевести всю страницу, нажмите значок перевода в адресной строке.</div>
+  </section>
+
+  <section id="bookmarks">
+    <h1>Закладки</h1>
+    <div class="lead">Правой кнопкой по панели закладок можно добавить закладку или создать папку</div>
+    <h2>Показывать панель закладок</h2>
+    <div class="card"><div class="modes" id="modes">
+      <div class="mode" data-m="all"><div class="pic"><i></i><b></b><u></u></div><div class="t">На всех страницах</div><div class="s">Панель видна всегда</div></div>
+      <div class="mode" data-m="home"><div class="pic"><i></i><b></b><u></u></div><div class="t">Только на главной</div><div class="s">На сайтах больше места для страницы</div></div>
+      <div class="mode" data-m="never"><div class="pic"><i></i><u></u></div><div class="t">Не показывать</div><div class="s">Закладки доступны в меню</div></div>
+    </div></div>
+    <h2>Мои закладки</h2>
+    <div id="bmList"></div>
+  </section>
+
+  <section id="extensions">
+    <h1>Расширения</h1>
+    <div class="lead">Расширения из Chrome Web Store и дополнения Firefox</div>
+    <h2>Где взять расширения</h2>
+    <div class="stores">
+      <a class="st" href="https://chromewebstore.google.com/" target="_blank"><img id="cws" alt=""><div><div class="t">Chrome Web Store</div><div class="s">Расширения для Chrome</div></div><svg class="i" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></a>
+      <a class="st" href="https://addons.mozilla.org/ru/firefox/" target="_blank"><img id="amo" alt=""><div><div class="t">Дополнения Firefox</div><div class="s">addons.mozilla.org</div></div><svg class="i" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></a>
+    </div>
+    <h2>Установленные</h2>
+    <div id="extOut"></div>
+    <div class="note">Откройте страницу расширения в магазине — в адресной строке появится кнопка «Установить в Vela».<br>
+      Расширения Firefox Vela переводит в формат Chromium. Большинство работает, но дополнения, которым нужны функции только Firefox, могут работать не полностью.</div>
+  </section>
+
+  <section id="privacy">
+    <h1>Конфиденциальность</h1>
+    <div class="lead">Данные хранятся только на этом компьютере</div>
+    <h2>Данные браузера</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">История посещений</div><div class="s" id="histInfo"></div></div><button class="btn danger" id="clearHist">Очистить</button></div>
+      <div class="opt"><div class="body"><div class="t">Cookies и кэш</div><div class="s">Выйти из аккаунтов на сайтах и удалить сохранённые файлы сайтов</div></div><button class="btn danger" id="clearData">Очистить</button></div>
+    </div>
+  </section>
+
+  <section id="about">
+    <h1>О браузере</h1>
+    <div class="lead">&nbsp;</div>
+    <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s">Версия 0.1.0 · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
+  </section>
+
+</div></main>
+<div class="toast" id="toast"></div>
+<script>
+const { invoke } = window.__TAURI__.core;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+function save(patch) { Store.set('settings', { ...settings(), ...patch }); draw(); }
+
+function show(id) {
+  if (!document.getElementById(id)) id = 'general';
+  document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.cat').forEach((c) => c.classList.toggle('on', c.dataset.s === id));
+  history.replaceState(null, '', '#' + id);
+  scrollTo(0, 0);
+}
+document.querySelectorAll('.cat').forEach((c) => c.addEventListener('click', () => show(c.dataset.s)));
+show(location.hash.slice(1));
+
+function drawBookmarks() {
+  const bms = Store.get('bookmarks', []);
+  const out = document.getElementById('bmList');
+  if (!bms.length) { out.innerHTML = '<div class="card"><div class="opt"><div class="body"><div class="s">Закладок пока нет — нажмите ☆ в адресной строке</div></div></div></div>'; return; }
+  const row = (b, parent) => `<div class="row bm-row"><img class="fav" alt="" src="${escHtml(b.f || favService(hostOf(b.u)))}" onerror="this.style.visibility='hidden'">` +
+    `<div class="body"><div class="t">${escHtml(b.t)}</div><div class="s">${escHtml(hostOf(b.u))}</div></div>` +
+    `<span class="acts"><button class="hb" data-del="${escHtml(b.u)}" title="Удалить"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></div>`;
+  out.innerHTML = '<div class="card">' + bms.map((b) => b.folder
+    ? `<div class="row"><svg class="i" viewBox="0 0 24 24" style="color:var(--g99)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><div class="body"><div class="t">${escHtml(b.t)}</div><div class="s">Папка · ${b.items.length}</div></div>` +
+      `<span class="acts"><button class="hb" data-delf="${escHtml(b.id)}" title="Удалить папку"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></div>` +
+      b.items.map((x) => `<div style="padding-left:28px">${row(x)}</div>`).join('')
+    : row(b)).join('') + '</div>';
+}
+document.getElementById('bmList').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-del]'), f = e.target.closest('[data-delf]');
+  if (!d && !f) return;
+  let bms = Store.get('bookmarks', []);
+  if (d) bms = bms.filter((b) => b.folder || b.u !== d.dataset.del).map((b) => (b.folder ? { ...b, items: b.items.filter((x) => x.u !== d.dataset.del) } : b));
+  if (f) bms = bms.filter((b) => !(b.folder && b.id === f.dataset.delf));
+  Store.set('bookmarks', bms);
+  drawBookmarks();
+});
+
+function draw() {
+  const s = settings();
+  document.getElementById('engines').innerHTML = Object.entries(SEARCH_ENGINES).map(([k, e]) =>
+    `<div class="eng${s.search === k ? ' on' : ''}" data-k="${k}"><img alt="" src="${favService(e.host, 120)}"><span>${escHtml(e.name)}</span></div>`).join('');
+  document.querySelectorAll('.sw[data-key]').forEach((el) => el.classList.toggle('on', !!s[el.dataset.key]));
+  document.querySelectorAll('.mode[data-m]').forEach((el) => el.classList.toggle('on', el.dataset.m === s.bar));
+  drawLook(s);
+  drawLang(s);
+  const n = Store.get('history', []).length;
+  document.getElementById('histInfo').textContent = n ? `Сохранено страниц: ${n}` : 'История пуста';
+  drawBookmarks();
+}
+
+document.getElementById('engines').addEventListener('click', (e) => {
+  const el = e.target.closest('.eng');
+  if (el) { save({ search: el.dataset.k }); toast('Поиск: ' + SEARCH_ENGINES[el.dataset.k].name); }
+});
+document.getElementById('modes').addEventListener('click', (e) => {
+  const el = e.target.closest('.mode');
+  if (el) save({ bar: el.dataset.m });
+});
+document.querySelectorAll('.sw[data-key]').forEach((el) => el.addEventListener('click', () => save({ [el.dataset.key]: !settings()[el.dataset.key] })));
+
+function confirmButton(id, action) {
+  const b = document.getElementById(id);
+  let armed = false, timer = 0;
+  b.addEventListener('click', () => {
+    if (!armed) { armed = true; b.textContent = 'Точно?'; timer = setTimeout(() => { armed = false; b.textContent = 'Очистить'; }, 3000); return; }
+    clearTimeout(timer); armed = false; b.textContent = 'Очистить';
+    action();
+  });
+}
+confirmButton('clearHist', () => { Store.set('history', []); draw(); toast('История очищена'); });
+confirmButton('clearData', () => { invoke('clear_browsing_data'); toast('Cookies и кэш очищены'); });
+
+Store.onChange('settings', draw);
+Store.onChange('history', draw);
+Store.onChange('bookmarks', drawBookmarks);
+const DEFAULT_ACC = { dark: '#2bb36a', light: '#2bb36a', purple: '#8b5cf6', auto: '#2bb36a' };
+document.getElementById('themes').addEventListener('click', (e) => {
+  const el = e.target.closest('.th');
+  if (!el) return;
+  const s = settings(), t = el.dataset.t;
+  const acc = Object.values(DEFAULT_ACC).includes(s.accent) ? DEFAULT_ACC[t] : s.accent;
+  save({ theme: t, accent: acc });
+  window.applyVelaTheme?.();
+});
+document.getElementById('accents').addEventListener('click', (e) => {
+  const el = e.target.closest('i[data-c]');
+  if (el) { save({ accent: el.dataset.c }); window.applyVelaTheme?.(); }
+});
+document.getElementById('accCustom').addEventListener('input', (e) => { save({ accent: e.target.value }); window.applyVelaTheme?.(); });
+function drawLook(s) {
+  document.querySelectorAll('.th').forEach((el) => el.classList.toggle('on', el.dataset.t === s.theme));
+  const preset = [...document.querySelectorAll('#accents i')].some((i) => i.dataset.c === s.accent);
+  document.querySelectorAll('#accents i').forEach((i) => i.classList.toggle('on', i.dataset.c === s.accent));
+  const c = document.querySelector('#accents .custom');
+  c.classList.toggle('on', !preset);
+  c.style.background = preset ? '' : s.accent;
+  document.getElementById('accCustom').value = s.accent;
+  document.getElementById('accName').textContent = s.accent.toUpperCase();
+}
+
+const TR_LANGS = ['ru', 'en', 'uk', 'be', 'kk', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'tr', 'zh-CN', 'ja', 'ko', 'ar', 'nl', 'sv', 'cs', 'fi', 'hi', 'id', 'vi', 'th', 'he', 'el', 'uz', 'hy', 'ka', 'az'];
+document.getElementById('uilang').addEventListener('click', (e) => {
+  const el = e.target.closest('.mode');
+  if (el) save({ lang: el.dataset.l });
+});
+const dd = document.getElementById('trLang');
+const ddInput = dd.querySelector('.dd-search input');
+const ddList = dd.querySelector('.dd-list');
+const shortCode = (l) => l.split('-')[0];
+const nativeName = (l) => { try { const n = new Intl.DisplayNames([l], { type: 'language' }).of(l); return n.charAt(0).toUpperCase() + n.slice(1); } catch { return ''; } };
+let ddItems = [], ddHl = 0;
+function ddSet(l) {
+  dd.querySelector('.dd-btn .dd-code').textContent = shortCode(l);
+  dd.querySelector('.dd-val').textContent = langName(l);
+}
+function ddDraw() {
+  const q = ddInput.value.trim().toLowerCase();
+  const cur = settings().trLang;
+  ddItems = TR_LANGS.filter((l) => !q || [l, langName(l), nativeName(l)].some((x) => x.toLowerCase().includes(q)));
+  if (ddHl >= ddItems.length) ddHl = Math.max(0, ddItems.length - 1);
+  ddList.innerHTML = ddItems.length ? ddItems.map((l, i) => {
+    const nat = nativeName(l);
+    return `<div class="dd-it${l === cur ? ' on' : ''}${i === ddHl ? ' hl' : ''}" data-l="${l}"><span class="dd-code">${escHtml(shortCode(l))}</span>` +
+      `<span>${escHtml(langName(l))}</span>${nat && nat !== langName(l) ? `<span class="nat">${escHtml(nat)}</span>` : ''}` +
+      `<svg class="i ck" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>`;
+  }).join('') : '<div class="dd-empty">Ничего не найдено</div>';
+}
+function ddOpen(on) {
+  dd.classList.toggle('open', on);
+  if (!on) return;
+  const r = dd.getBoundingClientRect();
+  dd.classList.toggle('up', innerHeight - r.bottom < 380 && r.top > 380);
+  ddInput.value = '';
+  ddHl = Math.max(0, TR_LANGS.indexOf(settings().trLang));
+  ddDraw();
+  ddInput.focus();
+  ddList.querySelector('.dd-it.on')?.scrollIntoView({ block: 'center' });
+}
+function ddPick(l) { save({ trLang: l }); ddOpen(false); toast('Перевод на: ' + langName(l)); }
+dd.querySelector('.dd-btn').addEventListener('click', () => ddOpen(!dd.classList.contains('open')));
+ddInput.addEventListener('input', () => { ddHl = 0; ddDraw(); });
+ddInput.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!ddItems.length) return;
+    ddHl = (ddHl + (e.key === 'ArrowDown' ? 1 : -1) + ddItems.length) % ddItems.length;
+    ddDraw();
+    ddList.querySelector('.dd-it.hl')?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (ddItems[ddHl]) ddPick(ddItems[ddHl]);
+  } else if (e.key === 'Escape') {
+    ddOpen(false);
+    dd.querySelector('.dd-btn').focus();
+  }
+});
+ddList.addEventListener('mousemove', (e) => {
+  const it = e.target.closest('.dd-it');
+  if (!it) return;
+  const i = ddItems.indexOf(it.dataset.l);
+  if (i !== ddHl) { ddHl = i; ddList.querySelectorAll('.dd-it').forEach((x) => x.classList.toggle('hl', x === it)); }
+});
+ddList.addEventListener('click', (e) => { const it = e.target.closest('.dd-it'); if (it) ddPick(it.dataset.l); });
+document.addEventListener('mousedown', (e) => { if (!dd.contains(e.target)) ddOpen(false); });
+
+function drawLang(s) {
+  document.querySelectorAll('#uilang .mode').forEach((el) => el.classList.toggle('on', el.dataset.l === s.lang));
+  ddSet(s.trLang);
+}
+
+const { listen } = window.__TAURI__.event;
+document.getElementById('cws').src = favService('chromewebstore.google.com', 120);
+document.getElementById('amo').src = favService('addons.mozilla.org', 120);
+const extOut = document.getElementById('extOut');
+let extList = [];
+const armed = new Set();
+const pins = () => Store.get('extPinned', []);
+async function loadExt() {
+  try { extList = await invoke('ext_list'); } catch { extList = []; }
+  drawExt();
+}
+function drawExt() {
+  if (!extList.length) {
+    extOut.innerHTML = '<div class="card"><div class="empty">Расширений пока нет</div></div>';
+    return;
+  }
+  extOut.innerHTML = '<div class="card">' + extList.map((e) => {
+    const src = e.store === 'firefox' ? 'Firefox' : e.store === 'chrome' ? 'Chrome' : '';
+    const pinned = pins().includes(e.id);
+    return `<div class="row ex${e.enabled ? '' : ' off'}" data-id="${escHtml(e.id)}">` +
+      `<img class="row-ic" alt="" src="${escHtml(e.icon || 'logo.svg')}">` +
+      `<div class="body"><div class="t">${escHtml(e.name)}${src ? `<span class="badge ${e.store}">${src}</span>` : ''}</div>` +
+      `<div class="s">${e.version ? 'Версия ' + escHtml(e.version) : escHtml(e.id)}</div></div>` +
+      `<span class="acts"><button class="lnk${pinned ? ' on' : ''}" data-a="pin">${pinned ? 'Открепить' : 'Закрепить'}</button>` +
+      (e.options ? '<button class="lnk" data-a="options">Параметры</button>' : '') +
+      `<button class="lnk danger" data-a="remove">${armed.has(e.id) ? 'Точно удалить?' : 'Удалить'}</button>` +
+      `<div class="sw${e.enabled ? ' on' : ''}" data-a="toggle" title="${e.enabled ? 'Выключить' : 'Включить'}"></div></span></div>`;
+  }).join('') + '</div>';
+}
+extOut.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-a]');
+  const row = ev.target.closest('.ex');
+  if (!btn || !row) return;
+  const e = extList.find((x) => x.id === row.dataset.id);
+  if (!e) return;
+  switch (btn.dataset.a) {
+    case 'toggle':
+      e.enabled = !e.enabled; drawExt();
+      await invoke('ext_toggle', { id: e.id, on: e.enabled });
+      toast(e.enabled ? 'Расширение включено' : 'Расширение выключено');
+      break;
+    case 'pin': {
+      const p = pins();
+      Store.set('extPinned', p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p, e.id]);
+      toast(p.includes(e.id) ? 'Откреплено от панели' : 'Закреплено на панели');
+      drawExt();
+      break;
+    }
+    case 'options': window.open(`chrome-extension://${e.id}/${e.options}`); break;
+    case 'remove':
+      if (!armed.has(e.id)) {
+        armed.add(e.id); drawExt();
+        setTimeout(() => { armed.delete(e.id); drawExt(); }, 3000);
+        return;
+      }
+      armed.delete(e.id);
+      await invoke('ext_uninstall', { id: e.id });
+      toast('Расширение удалено');
+      break;
+  }
+});
+listen('extensions-changed', loadExt);
+Store.onChange('extPinned', drawExt);
+addEventListener('hashchange', () => show(location.hash.slice(1)));
+loadExt();
+
+draw();
+</script>
+</body>
+</html>

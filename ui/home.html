@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Новая вкладка</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="vela.css">
+<script src="store.js"></script>
+<style>
+  html, body { height: 100%; background: var(--g11); color: var(--gff); }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding-bottom: 6vh; }
+  .time { font-size: 104px; font-weight: 200; letter-spacing: -3px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .date { font-size: 15px; color: var(--g88); margin-top: -14px; }
+  form {
+    width: min(580px, 86vw); height: 54px; border-radius: 15px; background: var(--g1b); border: 1px solid var(--g2a);
+    display: flex; align-items: center; gap: 12px; padding: 0 18px; transition: border-color .15s;
+  }
+  form:focus-within { border-color: var(--g4a); }
+  form svg { width: 20px; height: 20px; stroke: var(--g77); fill: none; stroke-width: 1.8; stroke-linecap: round; flex: none; }
+  input { flex: 1; background: none; border: 0; outline: 0; color: var(--gee); font-size: 15px; }
+  input::placeholder { color: var(--g70); }
+  .tiles { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 620px; margin-top: 4px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 64px; font-size: 11.5px; color: var(--g88); text-decoration: none; position: relative; }
+  .tile i { width: 48px; height: 48px; border-radius: 14px; background: var(--g1b); display: grid; place-items: center; font-style: normal; color: var(--gff); font-weight: 600; font-size: 17px; transition: background .15s; }
+  .tile:hover i { background: var(--g26); }
+  .tile span { max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tile .rm { position: absolute; top: -6px; right: 2px; width: 18px; height: 18px; border-radius: 9px; background: var(--g33); color: var(--gcc); font-size: 11px; display: none; place-items: center; cursor: pointer; }
+  .tile:hover .rm { display: grid; }
+  .add i { color: var(--g77); font-weight: 400; font-size: 22px; }
+  .tile i img { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; opacity: 0; transition: opacity .2s; }
+  .tile i img.ok { opacity: 1; }
+  body { animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; opacity: 0; transition: opacity .18s; backdrop-filter: blur(3px); }
+  .modal.show { opacity: 1; }
+  .modal[hidden] { display: none; }
+  .box { width: 380px; background: var(--g1c); border: 1px solid var(--g2e); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px; transform: translateY(8px) scale(.98); transition: transform .2s cubic-bezier(.2,.8,.2,1); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .modal.show .box { transform: none; }
+  .mh { font-size: 17px; font-weight: 600; }
+  .box label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--g88); }
+  .box input { height: 40px; border-radius: 10px; border: 1px solid var(--g33); background: var(--g11); color: var(--gff); padding: 0 12px; outline: 0; font-size: 14px; }
+  .box input:focus { border-color: var(--g5a); }
+  .prev { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--g88); min-height: 36px; }
+  .prev i { width: 36px; height: 36px; border-radius: 10px; background: var(--g26); display: grid; place-items: center; font-style: normal; font-weight: 600; color: var(--gff); flex: none; }
+  .prev i img { width: 22px; height: 22px; border-radius: 5px; opacity: 0; transition: opacity .2s; }
+  .prev i img.ok { opacity: 1; }
+  .mb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .btn { height: 36px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--g33); background: var(--g26); color: var(--gee); font: inherit; font-size: 13px; }
+  .btn:hover { background: var(--g2e); }
+  .btn.pri { background: var(--gff); color: var(--g11); border-color: var(--gff); font-weight: 600; }
+  .btn.pri:disabled { opacity: .35; }
+</style>
+</head>
+<body>
+  <div class="time" id="time">--:--</div>
+  <div class="date" id="date"></div>
+  <form id="f" action="https://yandex.ru/search/" method="get">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input name="text" id="q" placeholder="Найти в интернете" autofocus autocomplete="off" spellcheck="false">
+  </form>
+  <div class="tiles" id="tiles"></div>
+  <div class="modal" id="modal" hidden>
+    <form class="box" id="mf">
+      <div class="mh">Новый сайт</div>
+      <label>Адрес<input id="mUrl" placeholder="например, habr.com" autocomplete="off" spellcheck="false"></label>
+      <label>Название<input id="mName" placeholder="подставится само" autocomplete="off" spellcheck="false"></label>
+      <div class="prev"><i id="mIco"></i><span id="mHint">Введите адрес сайта</span></div>
+      <div class="mb"><button type="button" class="btn" id="mCancel">Отмена</button><button class="btn pri" id="mOk" disabled>Добавить</button></div>
+    </form>
+  </div>
+
+<script>
+const timeEl = document.getElementById('time'), dateEl = document.getElementById('date');
+const fmtT = new Intl.DateTimeFormat(window.VELA_LOCALE || 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+const fmtD = new Intl.DateTimeFormat(window.VELA_LOCALE || 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+function tick() {
+  const now = new Date();
+  timeEl.textContent = fmtT.format(now);
+  dateEl.textContent = fmtD.format(now);
+  setTimeout(tick, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20);
+}
+tick();
+
+const form = document.getElementById('f'), q = document.getElementById('q');
+function applyEngine() {
+  const e = SEARCH_ENGINES[settings().search] || SEARCH_ENGINES.yandex;
+  form.action = e.url; q.name = e.param;
+  q.placeholder = 'Найти в ' + (e.name === 'Яндекс' ? 'Яндексе' : e.name);
+}
+applyEngine();
+Store.onChange('settings', applyEngine);
+
+form.addEventListener('submit', (e) => {
+  const v = q.value.trim();
+  if (!v) { e.preventDefault(); return; }
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v) || /^https?:\/\//.test(v)) {
+    e.preventDefault();
+    location.href = /^https?:\/\//.test(v) ? v : 'https://' + v;
+  }
+});
+
+const DEFAULT = [
+  ['Яндекс', 'https://ya.ru'], ['ВКонтакте', 'https://vk.com'],
+  ['YouTube', 'https://youtube.com'], ['Почта', 'https://mail.yandex.ru'],
+];
+let sites = Store.get('tiles', DEFAULT);
+const save = () => Store.set('tiles', sites);
+
+function logoInto(ico, url, letter) {
+  const host = hostOf(url);
+  ico.replaceChildren();
+  if (!host) { ico.textContent = letter; return; }
+  const img = new Image();
+  img.alt = '';
+  img.onload = () => { if (img.naturalWidth < 8) ico.textContent = letter; else img.classList.add('ok'); };
+  img.onerror = () => { ico.textContent = letter; };
+  img.src = favService(host, 120);
+  ico.appendChild(img);
+}
+
+function drawTiles() {
+  const box = document.getElementById('tiles');
+  box.replaceChildren();
+  sites.forEach(([name, url], i) => {
+    const a = document.createElement('a');
+    a.className = 'tile'; a.href = url;
+    a.innerHTML = '<i></i><span></span><b class="rm" title="Убрать">✕</b>';
+    logoInto(a.querySelector('i'), url, name.trim()[0]?.toUpperCase() || '?');
+    a.querySelector('span').textContent = name;
+    a.querySelector('.rm').addEventListener('click', (e) => {
+      e.preventDefault(); sites.splice(i, 1); save(); drawTiles();
+    });
+    box.appendChild(a);
+  });
+  if (sites.length < 8) {
+    const add = document.createElement('a');
+    add.className = 'tile add'; add.href = '#';
+    add.innerHTML = '<i>+</i><span>Добавить</span>';
+    add.addEventListener('click', (e) => { e.preventDefault(); openModal(); });
+    box.appendChild(add);
+  }
+}
+drawTiles();
+
+const modal = document.getElementById('modal');
+const mUrl = document.getElementById('mUrl'), mName = document.getElementById('mName');
+const mOk = document.getElementById('mOk'), mIco = document.getElementById('mIco'), mHint = document.getElementById('mHint');
+let nameTouched = false, typingTimer = 0;
+function normUrl(v) {
+  v = v.trim();
+  if (!v) return '';
+  if (!/^https?:\/\//.test(v)) v = 'https://' + v;
+  try { const u = new URL(v); return u.hostname.includes('.') ? u.href.replace(/\/$/, '') : ''; } catch { return ''; }
+}
+function defaultName(url) {
+  const h = hostOf(url).split('.');
+  const base = h.length > 2 && h[0].length > 2 ? h[0] : h[h.length - 2] || h[0];
+  return base ? base[0].toUpperCase() + base.slice(1) : '';
+}
+function openModal() {
+  mUrl.value = ''; mName.value = ''; nameTouched = false;
+  mIco.replaceChildren(); mHint.textContent = 'Введите адрес сайта'; mOk.disabled = true;
+  modal.hidden = false;
+  requestAnimationFrame(() => { modal.classList.add('show'); mUrl.focus(); });
+}
+function closeModal() {
+  modal.classList.remove('show');
+  setTimeout(() => { modal.hidden = true; }, 180);
+}
+mUrl.addEventListener('input', () => {
+  const url = normUrl(mUrl.value);
+  mOk.disabled = !url;
+  if (!nameTouched) mName.value = url ? defaultName(url) : '';
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    if (url) { logoInto(mIco, url, (mName.value || '?')[0].toUpperCase()); mHint.textContent = hostOf(url); }
+    else { mIco.replaceChildren(); mHint.textContent = 'Введите адрес сайта'; }
+  }, 250);
+});
+mName.addEventListener('input', () => { nameTouched = true; });
+document.getElementById('mCancel').addEventListener('click', closeModal);
+modal.addEventListener('mousedown', (e) => { if (e.target === modal) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+document.getElementById('mf').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = normUrl(mUrl.value);
+  if (!url) return;
+  sites.push([mName.value.trim() || defaultName(url) || hostOf(url), url]);
+  save(); drawTiles(); closeModal();
+});
+</script>
+</body>
+</html>

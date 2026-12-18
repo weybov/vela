@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vela",
+  "mainBinaryName": "Vela",
+  "version": "0.1.0",
+  "identifier": "ru.vela.browser",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Vela",
+    "copyright": "© 2026 Vela",
+    "category": "Productivity",
+    "shortDescription": "Vela — быстрый и лёгкий браузер",
+    "longDescription": "Минималистичный браузер на движке Chromium (WebView2), написанный на Rust.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "displayLanguageSelector": false,
+        "languages": ["Russian"],
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "startMenuFolder": "Vela"
+      }
+    }
+  }
+}

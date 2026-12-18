@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Загрузки</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="vela.css">
+<link rel="stylesheet" href="page.css">
+<script src="store.js"></script>
+<style>
+  .fi { width: 40px; height: 40px; border-radius: 11px; background: var(--g24); display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--gcc); text-transform: uppercase; flex: none; }
+  .done .fi { background: var(--acc-a); color: var(--acc); }
+  .bad .fi { background: #3a2020; color: #ff8a80; }
+  .bar { height: 3px; border-radius: 2px; background: var(--g2c); margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--gff); transition: width .25s; }
+  .row { min-height: 64px; cursor: default; }
+  .row .acts { opacity: 1; }
+  .link { color: #8ab4ff; font-size: 12px; background: none; border: 0; padding: 0; font: inherit; font-size: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Загрузки</h1>
+    <label class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Поиск по загрузкам" autocomplete="off" spellcheck="false"></label>
+    <button class="btn" id="clear">Очистить список</button>
+  </header>
+  <div id="out"></div>
+</div>
+<script>
+const { invoke } = window.__TAURI__.core;
+const out = document.getElementById('out');
+const q = document.getElementById('q');
+const fmtDate = new Intl.DateTimeFormat(window.VELA_LOCALE || 'ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const ext = (n) => { const m = /\.([a-z0-9]{1,5})$/i.exec(n || ''); return m ? m[1] : 'файл'; };
+const I = {
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>', play: '<path d="M8 5l11 7-11 7z"/>', x: '<path d="M7 7l10 10M17 7L7 17"/>',
+};
+const ic = (n) => `<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+let list = [];
+
+function meta(d) {
+  if (d.state === 'done') return `${fmtBytes(d.total || d.received)} · ${hostOf(d.url)}`;
+  if (d.state === 'canceled') return 'Отменено';
+  if (d.state === 'failed') return 'Ошибка загрузки';
+  if (d.state === 'paused') return `Пауза · ${fmtBytes(d.received)}${d.total ? ' из ' + fmtBytes(d.total) : ''}`;
+  return `${fmtBytes(d.received)}${d.total ? ' из ' + fmtBytes(d.total) : ''}`;
+}
+
+function draw() {
+  const s = q.value.trim().toLowerCase();
+  list = Store.get('downloads', []).filter((d) => !s || (d.name || '').toLowerCase().includes(s) || (d.url || '').toLowerCase().includes(s));
+  if (!list.length) {
+    out.innerHTML = `<div class="empty"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><div>${s ? 'Ничего не найдено' : 'Скачанные файлы появятся здесь'}</div></div>`;
+    return;
+  }
+  out.innerHTML = '<div class="card">' + list.map((d, i) => {
+    const cls = d.state === 'done' ? 'done' : (d.state === 'failed' || d.state === 'canceled') ? 'bad' : '';
+    const pct = d.total > 0 ? Math.min(100, d.received / d.total * 100) : 30;
+    let acts = '';
+    if (d.state === 'progress') acts = `<button class="hb" data-a="pause" title="Пауза">${ic('pause')}</button><button class="hb" data-a="cancel" title="Отменить">${ic('x')}</button>`;
+    else if (d.state === 'paused') acts = `<button class="hb" data-a="resume" title="Продолжить">${ic('play')}</button><button class="hb" data-a="cancel" title="Отменить">${ic('x')}</button>`;
+    else acts = (d.state === 'done' ? `<button class="hb" data-a="folder" title="Показать в папке">${ic('folder')}</button>` : '') + `<button class="hb" data-a="remove" title="Убрать из списка">${ic('x')}</button>`;
+    const bar = d.state === 'progress' || d.state === 'paused' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : '';
+    return `<div class="row ${cls}" data-i="${i}"><div class="fi">${escHtml(ext(d.name).slice(0, 4))}</div>` +
+      `<div class="body"><div class="t">${escHtml(d.name || 'Файл')}</div><div class="s">${escHtml(meta(d))}</div>${bar}</div>` +
+      `<span class="time">${d.started ? fmtDate.format(new Date(d.started)) : ''}</span><span class="acts">${acts}</span></div>`;
+  }).join('') + '</div>';
+}
+
+out.addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const d = list[+row.dataset.i];
+  const b = e.target.closest('[data-a]');
+  if (!b) { if (d.state === 'done') invoke('download_action', { id: d.id, action: 'open', path: d.path }); return; }
+  if (b.dataset.a === 'remove') {
+    Store.set('downloads', Store.get('downloads', []).filter((x) => !(x.id === d.id && x.started === d.started)));
+    draw();
+  } else {
+    invoke('download_action', { id: d.id, action: b.dataset.a, path: d.path });
+  }
+});
+document.getElementById('clear').addEventListener('click', () => {
+  Store.set('downloads', Store.get('downloads', []).filter((d) => d.state === 'progress' || d.state === 'paused'));
+  draw();
+});
+q.addEventListener('input', draw);
+Store.onChange('downloads', draw);
+draw();
+</script>
+</body>
+</html>

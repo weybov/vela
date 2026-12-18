@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>История</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="vela.css">
+<link rel="stylesheet" href="page.css">
+<script src="store.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>История</h1>
+    <label class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Поиск по истории" autocomplete="off" spellcheck="false"></label>
+    <button class="btn danger" id="clear">Очистить</button>
+  </header>
+  <div id="out"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const out = document.getElementById('out');
+const q = document.getElementById('q');
+const fmtTime = new Intl.DateTimeFormat(window.VELA_LOCALE || 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+const fmtDay = new Intl.DateTimeFormat(window.VELA_LOCALE || 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function dayLabel(ts) {
+  const d = new Date(ts), now = new Date();
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(now) - start(d)) / 86400000);
+  if (diff === 0) return 'Сегодня';
+  if (diff === 1) return 'Вчера';
+  return fmtDay.format(d);
+}
+
+function draw() {
+  const hist = Store.get('history', []);
+  const s = q.value.trim().toLowerCase();
+  const list = hist.filter((h) => !s || (h.t || '').toLowerCase().includes(s) || h.u.toLowerCase().includes(s))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 600);
+  if (!list.length) {
+    out.innerHTML = `<div class="empty"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div>${s ? 'Ничего не найдено' : 'История пока пуста'}</div></div>`;
+    return;
+  }
+  let html = '', day = null;
+  for (const h of list) {
+    const label = dayLabel(h.ts || 0);
+    if (label !== day) {
+      if (day !== null) html += '</div>';
+      html += `<h2>${escHtml(label)}</h2><div class="card">`;
+      day = label;
+    }
+    const host = hostOf(h.u);
+    html += `<a class="row" href="${escHtml(h.u)}"><img class="fav" alt="" src="${escHtml(h.f || favService(host))}" onerror="this.style.visibility='hidden'">` +
+      `<div class="body"><div class="t">${escHtml(h.t || h.u)}</div><div class="s">${escHtml(host)}</div></div>` +
+      `<span class="time">${h.ts ? fmtTime.format(new Date(h.ts)) : ''}</span>` +
+      `<span class="acts"><button class="hb" data-del="${escHtml(h.u)}" title="Удалить из истории"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></a>`;
+  }
+  out.innerHTML = html + '</div>';
+}
+
+out.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  e.preventDefault();
+  Store.set('history', Store.get('history', []).filter((h) => h.u !== b.dataset.del));
+  draw();
+});
+
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+let armed = false;
+document.getElementById('clear').addEventListener('click', (e) => {
+  if (!armed) { armed = true; e.currentTarget.textContent = 'Точно очистить?'; setTimeout(() => { armed = false; e.target.textContent = 'Очистить'; }, 3000); return; }
+  Store.set('history', []);
+  armed = false; e.currentTarget.textContent = 'Очистить';
+  draw(); toast('История очищена');
+});
+q.addEventListener('input', draw);
+Store.onChange('history', draw);
+draw();
+</script>
+</body>
+</html>

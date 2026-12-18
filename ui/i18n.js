@@ -1,0 +1,208 @@
+(() => {
+  const EN = {
+    'Новая вкладка': 'New tab', 'Новая вкладка (Ctrl+T)': 'New tab (Ctrl+T)', 'Закрыть вкладку': 'Close tab',
+    'Свернуть': 'Minimize', 'Развернуть': 'Maximize', 'Закрыть': 'Close', 'Назад (Alt+←)': 'Back (Alt+←)',
+    'Вперёд (Alt+→)': 'Forward (Alt+→)', 'Обновить (F5)': 'Reload (F5)', 'Главная': 'Home',
+    'Поиск или адрес сайта': 'Search or enter address', 'Настройки и меню': 'Settings and menu',
+    'Добавить в закладки (Ctrl+D)': 'Bookmark this page (Ctrl+D)', 'Изменить закладку (Ctrl+D)': 'Edit bookmark (Ctrl+D)',
+    'Загрузки (Ctrl+J)': 'Downloads (Ctrl+J)', 'Расширения': 'Extensions', 'Перевести страницу': 'Translate page',
+    'Страница переведена — показать оригинал': 'Page translated — show original', 'Показать оригинал': 'Show original',
+    'Установить в Vela': 'Add to Vela', 'Установка…': 'Installing…', 'Установлено': 'Installed',
+    'Установить это расширение в Vela': 'Install this extension in Vela',
+    'Расширение установлено — открыть список расширений': 'Extension installed — open extensions',
+    'Загрузка…': 'Loading…', 'Найти в интернете': 'Search the web', 'Страница': 'Page',
+    'История': 'History', 'Загрузки': 'Downloads', 'Добавить в закладки': 'Bookmark this page', 'Изменить закладку': 'Edit bookmark',
+    'Панель закладок': 'Bookmarks bar', 'Инструменты разработчика': 'Developer tools', 'Настройки': 'Settings',
+    'Открыть': 'Open', 'Открыть в новой вкладке': 'Open in new tab', 'Изменить…': 'Edit…', 'Удалить': 'Delete',
+    'Добавить закладку…': 'Add bookmark…', 'Создать папку…': 'New folder…', 'Только на главной странице': 'Only on the home page',
+    'Скрыть панель закладок': 'Hide bookmarks bar', 'Открыть все': 'Open all', 'Переименовать…': 'Rename…',
+    'Удалить папку': 'Delete folder', 'Папка пуста': 'Folder is empty', 'Переместить на панель': 'Move to bookmarks bar',
+    'Все расширения выключены': 'All extensions are turned off', 'Управление расширениями': 'Manage extensions',
+    'Дополнения Firefox': 'Firefox Add-ons', 'Закрепить на панели': 'Pin to toolbar', 'Открепить': 'Unpin', 'Закрепить': 'Pin',
+    'Переводить выделенный текст': 'Translate selected text', 'Настройки перевода': 'Translation settings',
+    'Нажмите ☆ в адресной строке или правой кнопкой здесь, чтобы добавить закладку': 'Click ☆ in the address bar or right-click here to add a bookmark',
+    'Новая закладка': 'New bookmark', 'Закладка добавлена': 'Bookmark added', 'Название': 'Name', 'Адрес': 'Address',
+    'Папка': 'Folder', 'Готово': 'Done', 'Отмена': 'Cancel', 'Сохранить': 'Save', 'Создать': 'Create',
+    'Новая папка': 'New folder', 'Переименовать папку': 'Rename folder', 'например, Работа': 'e.g. Work',
+    'например, habr.com': 'e.g. github.com', 'Понятно': 'Got it', 'Не удалось установить': 'Could not install',
+    'Расширение': 'Extension', 'Покинуть': 'Leave', 'Остаться': 'Stay',
+    'Покинуть сайт? Внесённые изменения могут не сохраниться.': 'Leave site? Changes you made may not be saved.',
+    'сообщает': 'says', 'спрашивает': 'asks', 'просит ввести': 'asks for input',
+    'Расширение установлено. Оно появится под значком пазла справа от адресной строки.': 'Extension installed. You will find it under the puzzle icon to the right of the address bar.',
+    'Это расширение работает само на страницах сайтов — у него нет своего окна.': 'This extension works on web pages by itself — it has no window of its own.',
+    'Это расширение устарело (Manifest V2): Chromium его больше не запускает': 'This extension is outdated (Manifest V2): Chromium no longer runs it',
+    'Расширение не найдено или больше не поддерживается': 'Extension not found or no longer supported',
+    'Дополнение не найдено': 'Add-on not found', 'Неверный адрес расширения': 'Invalid extension address',
+    'Здесь появятся скачанные файлы': 'Downloaded files will appear here', 'Все загрузки': 'All downloads',
+    'Пауза': 'Pause', 'Продолжить': 'Resume', 'Отменить': 'Cancel', 'Показать в папке': 'Show in folder',
+    'Убрать из списка': 'Remove from list', 'Отменено': 'Canceled', 'Ошибка загрузки': 'Download failed', 'Файл': 'File',
+    'готово': 'done',
+    'Добавить': 'Add', 'Новый сайт': 'New site', 'Введите адрес сайта': 'Enter site address', 'Убрать': 'Remove',
+    'подставится само': 'filled in automatically', 'Яндекс': 'Yandex', 'ВКонтакте': 'VK', 'Почта': 'Mail',
+    'Поиск по истории': 'Search history', 'Поиск по загрузкам': 'Search downloads', 'Очистить': 'Clear',
+    'Очистить список': 'Clear list', 'Очистить историю': 'Clear history', 'Точно?': 'Sure?', 'Точно очистить?': 'Clear for sure?',
+    'Ничего не найдено': 'Nothing found', 'История пока пуста': 'History is empty', 'Скачанные файлы появятся здесь': 'Downloaded files will appear here',
+    'Сегодня': 'Today', 'Вчера': 'Yesterday', 'Удалить из истории': 'Remove from history',
+    'Поиск': 'Search', 'Внешний вид': 'Appearance', 'Язык и перевод': 'Language & translation', 'Закладки': 'Bookmarks',
+    'Конфиденциальность': 'Privacy', 'О браузере': 'About Vela',
+    'Где искать запросы из адресной строки и с главной страницы': 'Where queries from the address bar and home page go',
+    'Поисковая система': 'Search engine', 'Адресная строка': 'Address bar', 'Поисковые подсказки': 'Search suggestions',
+    'Показывать варианты запросов при вводе в адресной строке': 'Show query suggestions while typing in the address bar',
+    'Тема и цвет браузера': 'Browser theme and color', 'Тема': 'Theme', 'Тёмная': 'Dark', 'Светлая': 'Light',
+    'Фиолетовая': 'Purple', 'Как в системе': 'System', 'Цвет акцента': 'Accent color',
+    'Цвет кнопок, переключателей и выделения': 'Color of buttons, switches and highlights', 'Свой цвет': 'Custom color',
+    'Горячие клавиши': 'Keyboard shortcuts', 'Следующая вкладка': 'Next tab',
+    'Язык интерфейса Vela и перевод сайтов': 'Vela interface language and website translation', 'Язык интерфейса': 'Interface language',
+    'Авто': 'Auto', 'Как в Windows': 'Same as Windows', 'Русский': 'Русский', 'Русский интерфейс': 'Russian interface',
+    'Рус': 'Рус', 'Перевод': 'Translation', 'Переводить на': 'Translate to',
+    'Язык для перевода страниц и выделенного текста': 'Language for pages and selected text',
+    'Перевод выделенного текста': 'Translate selected text', 'Выделите текст на сайте — перевод появится рядом': 'Select text on a website — the translation appears next to it',
+    'Чтобы перевести всю страницу, нажмите значок перевода в адресной строке.': 'To translate a whole page, click the translate icon in the address bar.',
+    'Правой кнопкой по панели закладок можно добавить закладку или создать папку': 'Right-click the bookmarks bar to add a bookmark or create a folder',
+    'Показывать панель закладок': 'Show bookmarks bar', 'На всех страницах': 'On all pages', 'Панель видна всегда': 'Always visible',
+    'Только на главной': 'Only on home page', 'На сайтах больше места для страницы': 'More room for websites',
+    'Не показывать': 'Never', 'Закладки доступны в меню': 'Bookmarks stay in the menu', 'Мои закладки': 'My bookmarks',
+    'Закладок пока нет — нажмите ☆ в адресной строке': 'No bookmarks yet — click ☆ in the address bar',
+    'Расширения из Chrome Web Store и дополнения Firefox': 'Extensions from Chrome Web Store and Firefox Add-ons',
+    'Где взять расширения': 'Get extensions', 'Расширения для Chrome': 'Extensions for Chrome', 'Установленные': 'Installed',
+    'Расширений пока нет': 'No extensions yet', 'Параметры': 'Options', 'Точно удалить?': 'Delete for sure?',
+    'Включить': 'Turn on', 'Выключить': 'Turn off', 'Расширение включено': 'Extension turned on', 'Расширение выключено': 'Extension turned off',
+    'Расширение удалено': 'Extension removed', 'Закреплено на панели': 'Pinned to toolbar', 'Откреплено от панели': 'Unpinned from toolbar',
+    'Откройте страницу расширения в магазине — в адресной строке появится кнопка «Установить в Vela».': 'Open an extension page in a store — an “Add to Vela” button appears in the address bar.',
+    'Расширения Firefox Vela переводит в формат Chromium. Большинство работает, но дополнения, которым нужны функции только Firefox, могут работать не полностью.': 'Vela converts Firefox add-ons to the Chromium format. Most of them work, but add-ons that need Firefox-only features may work partially.',
+    'Данные хранятся только на этом компьютере': 'Your data stays on this computer', 'Данные браузера': 'Browsing data',
+    'История посещений': 'Browsing history', 'Cookies и кэш': 'Cookies and cache',
+    'Выйти из аккаунтов на сайтах и удалить сохранённые файлы сайтов': 'Sign out of websites and delete their saved files',
+    'История очищена': 'History cleared', 'Cookies и кэш очищены': 'Cookies and cache cleared', 'История пуста': 'History is empty',
+    'Быстрый и лёгкий браузер, написан на Rust': 'A fast, lightweight browser written in Rust',
+    'Версия 0.1.0 · движок Chromium (Microsoft WebView2)': 'Version 0.1.0 · Chromium engine (Microsoft WebView2)',
+    'Браузер': 'Browser', 'Найти язык': 'Find a language',
+  };
+  const PATTERNS = [
+    [/^Сохранено страниц: (\d+)$/, 'Pages saved: $1'],
+    [/^Версия (.+)$/, 'Version $1'],
+    [/^Папка · (\d+)$/, 'Folder · $1'],
+    [/^Перевести на: (.+)$/, 'Translate to: $1'],
+    [/^Перевод на: (.+)$/, 'Translating to: $1'],
+    [/^Поиск: (.+)$/, 'Search: $1'],
+    [/^Найти в (.+)$/, 'Search with $1'],
+    [/^Поиск в (.+)$/, 'Search with $1'],
+    [/^Пауза · (.+)$/, 'Paused · $1'],
+    [/^Не удалось подключить расширение: (.+)$/, 'Could not load the extension: $1'],
+    [/^Не удалось скачать: (.+)$/, 'Download failed: $1'],
+    [/^(.+) — Vela$/, null],
+  ];
+  const UNITS = [[/(\d) Б\b/g, '$1 B'], [/(\d) КБ\b/g, '$1 KB'], [/(\d) МБ\b/g, '$1 MB'], [/(\d) ГБ\b/g, '$1 GB'],
+    [/ из /g, ' of '], [/\/с\b/g, '/s']];
+
+  function lang() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('vela.settings')) || {}; } catch {}
+    if (s.lang === 'ru' || s.lang === 'en') return s.lang;
+    return /^(ru|uk|be|kk)/i.test(navigator.language) ? 'ru' : 'en';
+  }
+  function tr(text) {
+    const t = text.trim();
+    if (!t || !/[А-Яа-яЁё]/.test(t)) return null;
+    let out = EN[t];
+    if (out == null) {
+      for (const [re, rep] of PATTERNS) {
+        const m = t.match(re);
+        if (!m) continue;
+        out = rep ? t.replace(re, rep) : (tr(m[1]) ?? m[1]) + ' — Vela';
+        break;
+      }
+    }
+    if (out == null) {
+      let u = t;
+      for (const [re, rep] of UNITS) u = u.replace(re, rep);
+      if (u !== t) out = u;
+    }
+    if (out == null) return null;
+    return text.replace(t, out);
+  }
+
+  let cur = 'ru';
+  const origText = new WeakMap();
+  const origAttr = new WeakMap();
+  const ATTRS = ['title', 'placeholder', 'aria-label'];
+  let busy = false;
+
+  function doText(n) {
+    if (cur === 'en') {
+      const src = n.nodeValue;
+      const out = tr(src);
+      if (out != null && out !== src) { origText.set(n, src); busy = true; n.nodeValue = out; busy = false; }
+    } else if (origText.has(n)) {
+      busy = true; n.nodeValue = origText.get(n); busy = false; origText.delete(n);
+    }
+  }
+  function doAttrs(el) {
+    for (const a of ATTRS) {
+      if (!el.hasAttribute || !el.hasAttribute(a)) continue;
+      const saved = origAttr.get(el) || {};
+      if (cur === 'en') {
+        const v = el.getAttribute(a);
+        const out = tr(v);
+        if (out != null && out !== v) { saved[a] = v; origAttr.set(el, saved); busy = true; el.setAttribute(a, out); busy = false; }
+      } else if (saved[a] != null) {
+        busy = true; el.setAttribute(a, saved[a]); busy = false; delete saved[a];
+      }
+    }
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return doText(root);
+    if (root.nodeType !== 1) return;
+    if (root.tagName === 'SCRIPT' || root.tagName === 'STYLE') return;
+    doAttrs(root);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n; (n = w.nextNode());) {
+      if (n.nodeType === 3) { if (n.parentElement && n.parentElement.tagName !== 'SCRIPT' && n.parentElement.tagName !== 'STYLE') doText(n); }
+      else doAttrs(n);
+    }
+  }
+  let origTitle = null;
+  function doTitle() {
+    if (cur === 'en') {
+      const out = tr(document.title);
+      if (out != null && out !== document.title) { origTitle = document.title; document.title = out; }
+    } else if (origTitle != null) { document.title = origTitle; origTitle = null; }
+  }
+  function apply() {
+    cur = lang();
+    document.documentElement.lang = cur;
+    window.VELA_LANG = cur;
+    window.VELA_LOCALE = cur === 'en' ? 'en-US' : 'ru-RU';
+    if (document.body) walk(document.body);
+    doTitle();
+  }
+  window.velaT = (s) => (lang() === 'en' ? (tr(s) ?? s) : s);
+
+  const obs = new MutationObserver((list) => {
+    if (busy) return;
+    for (const m of list) {
+      if (m.type === 'childList') m.addedNodes.forEach(walk);
+      else if (m.type === 'characterData') { origText.delete(m.target); doText(m.target); }
+      else if (m.type === 'attributes') {
+        const saved = origAttr.get(m.target);
+        if (saved) delete saved[m.attributeName];
+        doAttrs(m.target);
+      }
+    }
+  });
+  function start() {
+    apply();
+    obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    new MutationObserver(() => { if (!busy && cur === 'en') { origTitle = null; doTitle(); } })
+      .observe(document.querySelector('title') || document.head, { childList: true, characterData: true, subtree: true });
+  }
+  window.VELA_LANG = lang();
+  window.VELA_LOCALE = window.VELA_LANG === 'en' ? 'en-US' : 'ru-RU';
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  addEventListener('storage', (e) => {
+    if (e.key !== 'vela.settings') return;
+    const l = lang();
+    if (l === cur) return;
+    if (/\/(index|overlay)\.html$|^\/$/.test(location.pathname)) apply(); else location.reload();
+  });
+})();

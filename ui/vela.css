@@ -1,0 +1,10 @@
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/Onest.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: block;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { font-family: "Onest", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; background: none; border: 0; padding: 0; color: inherit; cursor: default; }
+input { font: inherit; }

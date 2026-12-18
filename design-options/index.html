@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Vela — варианты интерфейса</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Onest,"Segoe UI",sans-serif;background:#e9e9e9;color:#111;padding:40px}
+h1{margin:0 0 6px;font-weight:700}.sub{margin:0 0 36px;color:#666}
+section{margin-bottom:56px}
+section h2{margin:0 0 4px;font-size:22px}section p.d{margin:0 0 16px;color:#555;max-width:760px;font-size:14px}
+.win{width:100%;max-width:1100px;aspect-ratio:16/9.5;border-radius:12px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.18);display:flex;flex-direction:column}
+.logo{width:16px;height:16px;border-radius:4px;flex:none}
+.wc{display:flex;margin-left:auto}.wc span{width:46px;height:36px;display:grid;place-items:center;font-size:12px;opacity:.7}
+.ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:15px;opacity:.75}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.a{background:#0b0b0b;color:#fff}
+.a .tabs{height:40px;display:flex;align-items:flex-end;padding:0 0 0 10px;gap:2px}
+.a .tab{height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:#aaa;border-radius:8px 8px 0 0;width:200px}
+.a .tab.on{background:#1a1a1a;color:#fff}.a .tab .x{margin-left:auto;opacity:.5}
+.a .tab.plus{width:auto;font-size:18px}
+.a .bar{height:46px;background:#1a1a1a;display:flex;align-items:center;gap:4px;padding:0 10px}
+.a .url{flex:1;height:32px;border-radius:9px;background:#0b0b0b;display:flex;align-items:center;padding:0 14px;font-size:13px;color:#888;gap:10px;margin:0 6px}
+.a .page{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#111}
+.a .time{font-size:96px;font-weight:200;letter-spacing:-3px;line-height:1}
+.a .date{font-size:15px;color:#888;margin-top:-14px}
+.a .search{width:560px;height:52px;border-radius:14px;background:#1d1d1d;border:1px solid #2a2a2a;display:flex;align-items:center;padding:0 18px;gap:12px;color:#777;font-size:15px}
+.a .tiles{display:flex;gap:18px;margin-top:6px}
+.a .tile{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:11.5px;color:#888}
+.a .tile i{width:48px;height:48px;border-radius:14px;background:#1d1d1d;display:grid;place-items:center;font-style:normal;color:#fff;font-weight:600}
+
+.b{background:#fff;color:#111}
+.b .top{height:44px;display:flex;align-items:center;gap:6px;padding-left:10px;border-bottom:1px solid #eee}
+.b .url{width:340px;height:30px;border-radius:15px;background:#f2f2f2;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;color:#888}
+.b .tab{height:30px;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:#777;border-radius:15px;max-width:170px}
+.b .tab.on{background:#111;color:#fff}
+.b .page{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.b .time{font-size:120px;font-weight:600;letter-spacing:-6px;line-height:1}
+.b .date{font-size:14px;color:#999;margin:10px 0 40px;text-transform:uppercase;letter-spacing:3px}
+.b .search{width:600px;height:56px;border-radius:28px;border:1.5px solid #111;display:flex;align-items:center;padding:0 8px 0 24px;font-size:15px;color:#999}
+.b .search b{margin-left:auto;width:42px;height:42px;border-radius:21px;background:#111;color:#fff;display:grid;place-items:center}
+.b .foot{position:absolute;bottom:22px;font-size:12px;color:#bbb;display:flex;gap:22px}
+
+.c{background:#f5f5f3;color:#111;flex-direction:row}
+.c .side{width:220px;padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.c .side .head{display:flex;align-items:center;gap:8px;padding:4px 6px 14px;font-weight:600;font-size:14px}
+.c .side .url{height:34px;border-radius:9px;background:#e9e9e6;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:#888;margin-bottom:12px}
+.c .side .lbl{font-size:10.5px;color:#aaa;text-transform:uppercase;letter-spacing:1.5px;padding:8px 8px 4px}
+.c .side .t{height:32px;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 10px;font-size:12.5px;color:#555}
+.c .side .t.on{background:#fff;color:#111;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.c .side .t span.sq{width:14px;height:14px;border-radius:4px;background:#ccc}
+.c .side .new{margin-top:auto;font-size:12.5px;color:#888;padding:8px 10px}
+.c .main{flex:1;margin:8px 8px 8px 0;border-radius:12px;background:#fff;display:flex;flex-direction:column;position:relative;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.c .wc{position:absolute;top:0;right:0}
+.c .page{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 90px}
+.c .hi{font-size:15px;color:#999;margin-bottom:6px}
+.c .time{font-size:88px;font-weight:300;letter-spacing:-3px;line-height:1;margin-bottom:34px}
+.c .time small{font-size:22px;color:#bbb;letter-spacing:0;margin-left:14px;font-weight:400}
+.c .search{max-width:620px;height:54px;border-bottom:2px solid #111;display:flex;align-items:center;gap:12px;font-size:18px;color:#aaa}
+.c .hint{margin-top:14px;font-size:12px;color:#bbb}
+.c .hint kbd{font-family:inherit;border:1px solid #ddd;border-radius:5px;padding:1px 6px;color:#999}
+</style></head>
+<body>
+<h1>Vela Browser — внешний вид</h1>
+<p class="sub">Три варианта в стиле современного минимализма: чёрно-белые, шрифт Onest, на главной только часы и поиск. Логотип в макетах временный, его заменит выбранный.</p>
+
+<svg width="0" height="0" style="position:absolute">
+ <symbol id="back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+ <symbol id="fwd" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+ <symbol id="rel" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+ <symbol id="srch" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+ <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+ <symbol id="menu" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+ <symbol id="arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<section>
+<h2>Вариант 1 · «Ночь»</h2>
+<p class="d">Тёмная тема в привычной раскладке: вкладки сверху, под ними адресная строка. На главной крупные тонкие часы, поле поиска и несколько закреплённых сайтов. Знакомо любому пользователю Chrome, но чище.</p>
+<div class="win a">
+ <div class="tabs">
+  <div class="tab on"><i class="logo" style="background:#2BB36A"></i>Новая вкладка<span class="x">✕</span></div>
+  <div class="tab"><i class="logo" style="background:#444"></i>Яндекс Карты<span class="x">✕</span></div>
+  <div class="tab plus">+</div>
+  <div class="wc"><span>—</span><span>☐</span><span>✕</span></div>
+ </div>
+ <div class="bar">
+  <span class="ico"><svg class="i"><use href="#back"/></svg></span><span class="ico"><svg class="i"><use href="#fwd"/></svg></span><span class="ico"><svg class="i"><use href="#rel"/></svg></span>
+  <div class="url"><svg class="i"><use href="#srch"/></svg>Поиск или адрес сайта</div>
+  <span class="ico"><svg class="i"><use href="#menu"/></svg></span>
+ </div>
+ <div class="page">
+  <div class="time">14:27</div>
+  <div class="date">пятница, 18 декабря</div>
+  <div class="search"><svg class="i" style="width:20px;height:20px"><use href="#srch"/></svg>Найти в интернете</div>
+  <div class="tiles">
+   <div class="tile"><i>Я</i>Яндекс</div><div class="tile"><i>В</i>ВКонтакте</div><div class="tile"><i>▶</i>YouTube</div><div class="tile"><i>@</i>Почта</div><div class="tile"><i style="color:#777">+</i>Добавить</div>
+  </div>
+ </div>
+</div>
+</section>
+
+<section>
+<h2>Вариант 2 · «Компакт»</h2>
+<p class="d">Светлая тема, всё в одной строке: адрес и вкладки-«таблетки» рядом, поэтому под страницу остаётся больше места. На главной крупные жирные часы и поле поиска с чёрной обводкой, больше ничего.</p>
+<div class="win b">
+ <div class="top">
+  <span class="ico"><svg class="i"><use href="#back"/></svg></span><span class="ico"><svg class="i"><use href="#rel"/></svg></span>
+  <div class="url"><svg class="i"><use href="#lock"/></svg>vela://новая-вкладка</div>
+  <div class="tab on"><i class="logo" style="background:#2BB36A"></i>Новая вкладка</div>
+  <div class="tab"><i class="logo" style="background:#ccc"></i>Хабр</div>
+  <div class="tab"><i class="logo" style="background:#ccc"></i>Кинопоиск</div>
+  <span class="ico">+</span>
+  <div class="wc"><span>—</span><span>☐</span><span>✕</span></div>
+ </div>
+ <div class="page">
+  <div class="time">14:27</div>
+  <div class="date">Пятница · 18 декабря</div>
+  <div class="search">Что ищем?<b><svg class="i"><use href="#arr"/></svg></b></div>
+  <div class="foot"><span>История</span><span>Закладки</span><span>Настройки</span></div>
+ </div>
+</div>
+</section>
+
+<section>
+<h2>Вариант 3 · «Фокус»</h2>
+<p class="d">Вкладки списком в узкой боковой панели (её можно скрыть), страница лежит на отдельной «карточке». На главной приветствие, часы и поиск в одну линию, выровненные по левому краю, как в редакторе. Самый спокойный и «воздушный» вариант.</p>
+<div class="win c">
+ <div class="side">
+  <div class="head"><i class="logo" style="background:#2BB36A;width:20px;height:20px;border-radius:6px"></i>Vela
+   <span style="margin-left:auto;display:flex;gap:2px;color:#999"><svg class="i"><use href="#back"/></svg><svg class="i"><use href="#fwd"/></svg><svg class="i"><use href="#rel"/></svg></span></div>
+  <div class="url"><svg class="i"><use href="#srch"/></svg>Поиск или адрес</div>
+  <div class="lbl">Закреплённые</div>
+  <div class="t"><span class="sq"></span>Почта</div>
+  <div class="t"><span class="sq"></span>Календарь</div>
+  <div class="lbl">Вкладки</div>
+  <div class="t on"><span class="sq" style="background:#2BB36A"></span>Новая вкладка</div>
+  <div class="t"><span class="sq"></span>Документация Rust</div>
+  <div class="t"><span class="sq"></span>Погода в Москве</div>
+  <div class="new">+ Новая вкладка</div>
+ </div>
+ <div class="main">
+  <div class="wc"><span>—</span><span>☐</span><span>✕</span></div>
+  <div class="page">
+   <div class="hi">Добрый день</div>
+   <div class="time">14:27<small>пт, 18 декабря</small></div>
+   <div class="search"><svg class="i" style="width:20px;height:20px;color:#111"><use href="#srch"/></svg>Начните вводить запрос…</div>
+   <div class="hint">Нажмите <kbd>Ctrl</kbd> + <kbd>K</kbd> из любого места</div>
+  </div>
+ </div>
+</div>
+</section>
+</body></html>
