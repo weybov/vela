@@ -11,6 +11,18 @@
     return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0;
   };
   const pwFields = () => [...document.querySelectorAll('input[type=password]')].filter(shown);
+  const LOGIN_RE = /login|user|e-?mail|phone|account|identifier|логин|почт|телефон/i;
+  function isLogin(i) {
+    if (!(i instanceof HTMLInputElement) || !shown(i)) return false;
+    const t = (i.type || 'text').toLowerCase();
+    if (t === 'email') return true;
+    if (t !== 'text' && t !== 'tel') return false;
+    const ac = (i.autocomplete || '').toLowerCase();
+    if (/username|email/.test(ac)) return true;
+    return LOGIN_RE.test([i.name, i.id, i.placeholder, i.getAttribute('aria-label')].join(' '));
+  }
+  const loginFields = () => [...document.querySelectorAll('input')].filter(isLogin);
+  const isTarget = (t) => t instanceof HTMLInputElement && (t.type === 'password' ? shown(t) : (pwFields().length ? userFor(pwFields()[0]) === t : isLogin(t)));
   function userFor(pw) {
     const scope = pw.form || document;
     let best = null;
@@ -29,12 +41,12 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  function fill(c, pw) {
-    pw = pw || pwFields()[0];
-    if (!pw) return;
-    const u = userFor(pw);
+  function fill(c, field) {
+    const pw = field && field.type === 'password' ? field : pwFields()[0];
+    const u = pw ? userFor(pw) : field;
     if (u && c.u) setVal(u, c.u);
-    setVal(pw, c.p);
+    if (pw) setVal(pw, c.p);
+    if (!pw && !u) return;
     lastSent = c.u + '\n' + c.p;
     post({ velaPw: 'used', u: c.u });
     closeMenu();
@@ -67,7 +79,7 @@
       row.innerHTML = '<div class="a"></div><div class="t"><div class="u"></div><div class="p">••••••••</div></div>';
       row.querySelector('.a').textContent = name.charAt(0).toUpperCase();
       row.querySelector('.u').textContent = name;
-      row.addEventListener('mousedown', (e) => { e.preventDefault(); fill(c, field.type === 'password' ? field : null); });
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); fill(c, field); });
       m.appendChild(row);
     });
     document.documentElement.appendChild(host);
@@ -76,12 +88,12 @@
   window.__velaPwFill = (origin, list) => {
     if (origin !== location.origin || !Array.isArray(list)) return;
     creds = list;
-    const pw = pwFields()[0];
-    if (pw && !pw.value && list.length === 1) fill(list[0], pw);
+    const a = document.activeElement;
+    if (list.length && isTarget(a) && !a.value) openMenu(a);
   };
 
   function scan() {
-    if (!asked && pwFields().length) { asked = true; post({ velaPw: 'query' }); }
+    if (!asked && (pwFields().length || loginFields().length)) { asked = true; post({ velaPw: 'query' }); }
   }
   function capture() {
     const fields = pwFields().filter((f) => f.value);
@@ -97,8 +109,12 @@
 
   document.addEventListener('focusin', (e) => {
     const t = e.target;
-    if (!(t instanceof HTMLInputElement) || !creds || !creds.length) return;
-    if (t.type === 'password' || (pwFields().length && userFor(pwFields()[0]) === t)) openMenu(t);
+    if (!creds || !creds.length || !isTarget(t)) return;
+    openMenu(t);
+  }, true);
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!host && creds && creds.length && isTarget(t) && document.activeElement === t) openMenu(t);
   }, true);
   document.addEventListener('focusout', () => setTimeout(() => { if (host && !document.activeElement?.matches?.('input')) closeMenu(); }, 120), true);
   document.addEventListener('mousedown', (e) => { if (host && e.target !== host) closeMenu(); }, true);

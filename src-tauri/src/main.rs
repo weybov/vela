@@ -23,6 +23,7 @@ mod passwords;
 mod import;
 
 const UI: &str = "ui";
+const MAIN: &str = "main";
 const OVERLAY: &str = "overlay";
 const HOME: &str = "home.html";
 const PAGES: &[&str] = &["settings", "history", "downloads", "extensions"];
@@ -39,22 +40,33 @@ const BROWSER_ARGS: &str = "--lang=ru \
 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeShoppingAssistant,msEdgeCollections \
 --disable-background-networking";
 
-struct Tabs {
+#[derive(Default)]
+struct Win {
     order: Vec<u32>,
     active: Option<u32>,
-    next: u32,
-    top: f64,
     ui_extra: f64,
+    overlay: (f64, f64, f64),
+}
+
+struct Tabs {
+    wins: HashMap<String, Win>,
+    owner: HashMap<u32, String>,
+    meta: HashMap<u32, TabInfo>,
+    focused: String,
+    next: u32,
+    next_win: u32,
+    spare: Option<String>,
+    top: f64,
     devtools: HashMap<u32, isize>,
     thumbs: HashMap<u32, String>,
     files: HashSet<String>,
     search: &'static str,
-    overlay: (f64, f64, f64),
     tr_lang: String,
     tr_sel: bool,
     tr_ui: String,
     bg: tauri::window::Color,
     asleep: HashMap<u32, String>,
+    minis: HashSet<u32>,
     hidden_at: HashMap<u32, std::time::Instant>,
     sleep_mins: u64,
 }
@@ -62,24 +74,39 @@ struct Tabs {
 impl Default for Tabs {
     fn default() -> Self {
         Self {
-            order: vec![],
-            active: None,
+            wins: HashMap::new(),
+            owner: HashMap::new(),
+            meta: HashMap::new(),
+            focused: MAIN.into(),
             next: 0,
+            next_win: 1,
+            spare: None,
             top: 118.0,
-            ui_extra: 0.0,
             devtools: HashMap::new(),
             thumbs: HashMap::new(),
             files: HashSet::new(),
             search: SEARCH_ENGINES[0].1,
-            overlay: (0.0, 0.0, 0.0),
             tr_lang: "ru".into(),
             tr_sel: true,
             tr_ui: "ru".into(),
             bg: BG,
             asleep: HashMap::new(),
+            minis: HashSet::new(),
             hidden_at: HashMap::new(),
             sleep_mins: 15,
         }
+    }
+}
+
+impl Tabs {
+    fn win(&mut self, w: &str) -> &mut Win {
+        self.wins.entry(w.to_string()).or_default()
+    }
+    fn active_in(&self, w: &str) -> Option<u32> {
+        self.wins.get(w).and_then(|x| x.active)
+    }
+    fn is_active(&self, id: u32) -> bool {
+        self.owner.get(&id).is_some_and(|w| self.active_in(w) == Some(id))
     }
 }
 
@@ -127,8 +154,41 @@ fn id_of(label: &str) -> Option<u32> {
     label.strip_prefix("tab-")?.parse().ok()
 }
 
+fn ui_label(w: &str) -> String {
+    if w == MAIN { UI.into() } else { format!("{UI}-{w}") }
+}
+
+fn ov_label(w: &str) -> String {
+    if w == MAIN { OVERLAY.into() } else { format!("{OVERLAY}-{w}") }
+}
+
+fn pop_label(w: &str) -> String {
+    if w == MAIN { EXT_POPUP.into() } else { format!("{EXT_POPUP}-{w}") }
+}
+
+fn owner(app: &AppHandle, id: u32) -> Option<String> {
+    state(app).owner.get(&id).cloned()
+}
+
+fn tab_ui(app: &AppHandle, id: u32) -> String {
+    ui_label(&owner(app, id).unwrap_or_else(|| MAIN.into()))
+}
+
+fn win_of(wv: &tauri::Webview) -> String {
+    wv.window().label().to_string()
+}
+
 fn emit(app: &AppHandle, info: TabInfo) {
-    let _ = app.emit_to(UI, "tab-updated", info);
+    {
+        let mut t = state(app);
+        let m = t.meta.entry(info.id).or_insert_with(|| TabInfo { id: info.id, ..Default::default() });
+        if info.url.is_some() { m.url = info.url.clone(); }
+        if info.title.is_some() { m.title = info.title.clone(); }
+        if info.loading.is_some() { m.loading = info.loading; }
+        if info.favicon.is_some() { m.favicon = info.favicon.clone(); }
+    }
+    let ui = tab_ui(app, info.id);
+    let _ = app.emit_to(ui.as_str(), "tab-updated", info);
 }
 
 fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, Tabs> {
@@ -136,7 +196,7 @@ fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, Tabs> {
 }
 
 fn app_url(app: &AppHandle, file: &str) -> Option<Url> {
-    app.get_webview(UI)?.url().ok()?.join(file).ok()
+    ui_view(app).ok()?.url().ok()?.join(file).ok()
 }
 
 fn resolve(app: &AppHandle, input: &str) -> Url {
@@ -173,14 +233,10 @@ fn resolve(app: &AppHandle, input: &str) -> Url {
     u
 }
 
-fn main_window(app: &AppHandle) -> Window {
-    app.get_window("main").expect("main window")
-}
-
 fn devtools_width(app: &AppHandle, win: &Window) -> u32 {
     let open = {
         let t = state(app);
-        t.active.and_then(|id| t.devtools.get(&id).copied())
+        t.active_in(win.label()).and_then(|id| t.devtools.get(&id).copied())
     };
     match open {
         #[cfg(windows)]
@@ -204,24 +260,31 @@ fn content_rect(app: &AppHandle, win: &Window) -> (PhysicalPosition<i32>, Physic
     )
 }
 
-fn layout(app: &AppHandle) {
-    let win = main_window(app);
+fn layout_all(app: &AppHandle) {
+    let labels: Vec<String> = state(app).wins.keys().cloned().collect();
+    for w in labels {
+        layout(app, &w);
+    }
+}
+
+fn layout(app: &AppHandle, w: &str) {
+    let Some(win) = app.get_window(w) else { return };
     let size = win.inner_size().unwrap_or_default();
     let scale = win.scale_factor().unwrap_or(1.0);
     let (active, top, extra) = {
         let t = state(app);
-        (t.active, t.top, t.ui_extra)
+        (t.active_in(w), t.top, t.wins.get(w).map(|x| x.ui_extra).unwrap_or(0.0))
     };
-    if let Some(ui) = app.get_webview(UI) {
+    if let Some(ui) = app.get_webview(&ui_label(w)) {
         let h = ((top + extra) * scale).round() as u32;
         let _ = ui.set_position(PhysicalPosition::new(0, 0));
         let _ = ui.set_size(PhysicalSize::new(size.width, h.min(size.height)));
     }
-    if let Some(w) = app.get_webview(WELCOME) {
-        let _ = w.set_position(PhysicalPosition::new(0, 0));
-        let _ = w.set_size(size);
+    if let Some(wv) = app.get_webview(WELCOME).filter(|_| w == MAIN) {
+        let _ = wv.set_position(PhysicalPosition::new(0, 0));
+        let _ = wv.set_size(size);
         #[cfg(windows)]
-        native::raise(&w, 0, 0, 0);
+        native::raise(&wv, 0, 0, 0);
     }
     let (pos, sz) = content_rect(app, &win);
     if let Some(view) = active.and_then(|id| app.get_webview(&label(id))) {
@@ -231,8 +294,8 @@ fn layout(app: &AppHandle) {
     #[cfg(windows)]
     {
         let t = state(app);
-        for (id, h) in t.devtools.iter() {
-            if Some(*id) == t.active {
+        for (id, h) in t.devtools.iter().filter(|(id, _)| t.owner.get(id).is_some_and(|o| o == w)) {
+            if Some(*id) == active {
                 let caption = (DEVTOOLS_CAPTION * scale).round() as i32;
                 native::place_child(*h, sz.width as i32, pos.y, (size.width - sz.width) as i32, sz.height as i32, caption);
             } else {
@@ -252,26 +315,32 @@ fn snapshot(app: &AppHandle, id: u32) {
                 base64::engine::general_purpose::STANDARD.encode(jpeg)
             );
             let mut t = state(&app);
-            if t.order.contains(&id) {
+            if t.owner.contains_key(&id) {
                 t.thumbs.insert(id, data);
             }
         });
     }
 }
 
-fn create_tab(app: &AppHandle, url: Option<Url>) -> tauri::Result<u32> {
+fn create_tab(app: &AppHandle, w: &str, url: Option<Url>) -> tauri::Result<u32> {
     let id = {
         let mut t = state(app);
         t.next += 1;
-        t.next
+        let id = t.next;
+        t.owner.insert(id, w.to_string());
+        id
     };
-    build_tab(app, id, url)?;
-    state(app).order.push(id);
+    if let Err(e) = build_tab(app, id, url) {
+        state(app).owner.remove(&id);
+        return Err(e);
+    }
+    state(app).win(w).order.push(id);
     Ok(id)
 }
 
 fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
-    let win = main_window(app);
+    let w = owner(app, id).unwrap_or_else(|| MAIN.into());
+    let win = app.get_window(&w).ok_or(tauri::Error::WindowNotFound)?;
     let target = match url {
         Some(u) => WebviewUrl::External(u),
         None => WebviewUrl::App(HOME.into()),
@@ -282,6 +351,7 @@ fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
     let builder = WebviewBuilder::new(label(id), target)
         .initialization_script(tr)
         .initialization_script(PASSWORDS_JS)
+        .initialization_script(MINI_JS)
         .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(state(app).bg)
@@ -303,7 +373,7 @@ fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
                 let app = a2.clone();
                 tauri::async_runtime::spawn(async move {
                     sleep(900).await;
-                    if state(&app).active == Some(id) {
+                    if state(&app).is_active(id) {
                         snapshot(&app, id);
                     }
                 });
@@ -313,12 +383,18 @@ fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
             emit(&a3, TabInfo { id, url: Some(u.to_string()), loading: Some(true), ..Default::default() });
             true
         })
-        .on_new_window(move |u, _features| {
+        .on_new_window(move |u, features| {
             let app = a4.clone();
+            if features.size().is_some() {
+                if let Some(window) = open_popup(&app, features) {
+                    return NewWindowResponse::Create { window };
+                }
+            }
             tauri::async_runtime::spawn(async move {
-                if let Ok(id) = create_tab(&app, Some(u)) {
-                    let _ = app.emit_to(UI, "tab-opened", id);
-                    activate_tab(&app, id);
+                let w = owner(&app, id).unwrap_or_else(|| MAIN.into());
+                if let Ok(nid) = create_tab(&app, &w, Some(u)) {
+                    let _ = app.emit_to(ui_label(&w).as_str(), "tab-opened", nid);
+                    activate_tab(&app, nid);
                 }
             });
             NewWindowResponse::Deny
@@ -332,30 +408,54 @@ fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
     Ok(())
 }
 
+fn open_popup(app: &AppHandle, features: tauri::webview::NewWindowFeatures) -> Option<tauri::WebviewWindow> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let bg = state(app).bg;
+    tauri::WebviewWindowBuilder::new(app, format!("popup-{n}"), WebviewUrl::External("about:blank".parse().ok()?))
+        .window_features(features)
+        .title("Vela")
+        .background_color(bg)
+        .browser_extensions_enabled(true)
+        .on_document_title_changed(|w, title| {
+            let _ = w.set_title(&title);
+        })
+        .build()
+        .ok()
+}
+
 fn activate_tab(app: &AppHandle, id: u32) {
+    if state(app).minis.contains(&id) {
+        mini_back(app, id, true);
+        return;
+    }
+    let Some(w) = owner(app, id) else { return };
     let prev = {
         let mut t = state(app);
-        if !t.order.contains(&id) {
+        let win = t.win(&w);
+        if !win.order.contains(&id) {
             return;
         }
+        let prev = win.active.replace(id);
         t.hidden_at.remove(&id);
-        if let Some(p) = t.active.filter(|p| *p != id) {
+        if let Some(p) = prev.filter(|p| *p != id) {
             t.hidden_at.insert(p, std::time::Instant::now());
         }
-        t.active.replace(id)
+        prev
     };
     let woke = state(app).asleep.remove(&id);
     if let Some(u) = woke {
         let target = Url::parse(&u).ok().filter(|x| x.scheme() == "https" || x.scheme() == "http");
         if build_tab(app, id, target).is_ok() {
-            let _ = app.emit_to(UI, "tab-sleep", serde_json::json!({ "id": id, "on": false }));
+            let _ = app.emit_to(ui_label(&w).as_str(), "tab-sleep", serde_json::json!({ "id": id, "on": false }));
         }
     }
     if let Some(prev) = prev.filter(|p| *p != id) {
         snapshot(app, prev);
     }
+    let Some(window) = app.get_window(&w) else { return };
     if let Some(view) = app.get_webview(&label(id)) {
-        let (pos, size) = content_rect(app, &main_window(app));
+        let (pos, size) = content_rect(app, &window);
         let _ = view.set_position(pos);
         let _ = view.set_size(size);
         let _ = view.show();
@@ -370,17 +470,17 @@ fn activate_tab(app: &AppHandle, id: u32) {
             native::set_memory_low(&view, true);
         }
     }
-    layout(app);
-    let _ = app.emit_to(UI, "tab-activated", id);
-    if app.get_webview(WELCOME).is_some() {
+    layout(app, &w);
+    let _ = app.emit_to(ui_label(&w).as_str(), "tab-activated", id);
+    if w == MAIN && app.get_webview(WELCOME).is_some() {
         set_chrome_visible(app, false);
     }
 }
 
 #[tauri::command]
-async fn new_tab(app: AppHandle, url: Option<String>) -> Result<u32, String> {
+async fn new_tab(app: AppHandle, webview: tauri::Webview, url: Option<String>) -> Result<u32, String> {
     let target = url.as_deref().map(|u| resolve(&app, u));
-    let id = create_tab(&app, target).map_err(|e| e.to_string())?;
+    let id = create_tab(&app, &win_of(&webview), target).map_err(|e| e.to_string())?;
     activate_tab(&app, id);
     Ok(id)
 }
@@ -392,28 +492,49 @@ async fn activate(app: AppHandle, id: u32) {
 
 #[tauri::command]
 async fn close_tab(app: AppHandle, id: u32) {
+    if state(&app).minis.remove(&id) {
+        if let Some(v) = app.get_webview(&label(id)) {
+            let _ = v.close();
+        }
+        if let Some(m) = app.get_window(&mini_label(id)) {
+            let _ = m.destroy();
+        }
+    }
+    let Some(w) = owner(&app, id) else { return };
     let (next, last) = {
         let mut t = state(&app);
-        let Some(pos) = t.order.iter().position(|x| *x == id) else { return };
-        t.order.remove(pos);
+        let win = t.win(&w);
+        let Some(pos) = win.order.iter().position(|x| *x == id) else { return };
+        win.order.remove(pos);
+        let next = if win.active == Some(id) {
+            win.active = None;
+            win.order.get(pos).or(win.order.last()).copied()
+        } else {
+            None
+        };
+        let last = win.order.is_empty();
         t.devtools.remove(&id);
         t.thumbs.remove(&id);
         t.asleep.remove(&id);
         t.hidden_at.remove(&id);
-        let next = if t.active == Some(id) {
-            t.order.get(pos).or(t.order.last()).copied()
-        } else {
-            None
-        };
-        (next, t.order.is_empty())
+        t.meta.remove(&id);
+        (next, last)
     };
-    let next = if last { create_tab(&app, None).ok() } else { next };
+    if last && w != MAIN {
+        state(&app).owner.remove(&id);
+        if let Some(win) = app.get_window(&w) {
+            let _ = win.destroy();
+        }
+        return;
+    }
+    let next = if last { create_tab(&app, &w, None).ok() } else { next };
     if let Some(n) = next {
         activate_tab(&app, n);
     }
     if let Some(view) = app.get_webview(&label(id)) {
         let _ = view.close();
     }
+    state(&app).owner.remove(&id);
 }
 
 #[tauri::command]
@@ -452,7 +573,7 @@ async fn history(app: AppHandle, id: u32, step: i32) {
 #[tauri::command]
 async fn set_top(app: AppHandle, px: f64) {
     state(&app).top = px.clamp(40.0, 200.0);
-    layout(&app);
+    layout_all(&app);
 }
 
 #[tauri::command]
@@ -463,23 +584,24 @@ async fn set_search(app: AppHandle, engine: String) {
 }
 
 #[tauri::command]
-async fn ui_extra(app: AppHandle, px: f64) {
-    state(&app).ui_extra = px.clamp(0.0, 600.0);
-    layout(&app);
+async fn ui_extra(app: AppHandle, webview: tauri::Webview, px: f64) {
+    let w = win_of(&webview);
+    state(&app).win(&w).ui_extra = px.clamp(0.0, 600.0);
+    layout(&app, &w);
     #[cfg(windows)]
     if px > 0.0 {
-        if let Some(ui) = app.get_webview(UI) {
+        if let Some(ui) = app.get_webview(&ui_label(&w)) {
             native::remember_ui(&ui);
         }
     }
 }
 
-fn place_overlay(app: &AppHandle, height: f64) {
-    let Some(ov) = app.get_webview(OVERLAY) else { return };
-    let win = main_window(app);
+fn place_overlay(app: &AppHandle, wl: &str, height: f64) {
+    let Some(ov) = app.get_webview(&ov_label(wl)) else { return };
+    let Some(win) = app.get_window(wl) else { return };
     let scale = win.scale_factor().unwrap_or(1.0);
     let max = win.inner_size().unwrap_or_default().to_logical::<f64>(scale);
-    let (x, y, w) = state(app).overlay;
+    let (x, y, w) = state(app).win(wl).overlay;
     let x = x.clamp(4.0, (max.width - w - 4.0).max(4.0));
     let h = height.min(max.height - y - 8.0).max(24.0);
     let _ = ov.set_position(LogicalPosition::new(x, y));
@@ -489,10 +611,11 @@ fn place_overlay(app: &AppHandle, height: f64) {
 }
 
 #[tauri::command]
-async fn overlay_show(app: AppHandle, x: f64, y: f64, w: f64, h: f64, focus: bool) {
-    state(&app).overlay = (x, y, w);
-    place_overlay(&app, h);
-    if let Some(ov) = app.get_webview(OVERLAY) {
+async fn overlay_show(app: AppHandle, webview: tauri::Webview, x: f64, y: f64, w: f64, h: f64, focus: bool) {
+    let wl = win_of(&webview);
+    state(&app).win(&wl).overlay = (x, y, w);
+    place_overlay(&app, &wl, h);
+    if let Some(ov) = app.get_webview(&ov_label(&wl)) {
         let _ = ov.show();
         if focus {
             let _ = ov.set_focus();
@@ -501,16 +624,17 @@ async fn overlay_show(app: AppHandle, x: f64, y: f64, w: f64, h: f64, focus: boo
 }
 
 #[tauri::command]
-async fn overlay_fit(app: AppHandle, h: f64) {
-    place_overlay(&app, h);
+async fn overlay_fit(app: AppHandle, webview: tauri::Webview, h: f64) {
+    place_overlay(&app, &win_of(&webview), h);
 }
 
 #[tauri::command]
-async fn overlay_hide(app: AppHandle) {
-    if let Some(ov) = app.get_webview(OVERLAY) {
+async fn overlay_hide(app: AppHandle, webview: tauri::Webview) {
+    let wl = win_of(&webview);
+    if let Some(ov) = app.get_webview(&ov_label(&wl)) {
         let _ = ov.hide();
     }
-    let _ = app.emit_to(UI, "overlay-hidden", ());
+    let _ = app.emit_to(ui_label(&wl).as_str(), "overlay-hidden", ());
 }
 
 #[tauri::command]
@@ -519,10 +643,11 @@ async fn tab_preview(app: AppHandle, id: u32) -> Option<String> {
 }
 
 pub(crate) fn on_dialog(app: &AppHandle, info: DialogInfo) {
-    if state(app).active != Some(info.tab) {
+    if !state(app).is_active(info.tab) {
         activate_tab(app, info.tab);
     }
-    let _ = app.emit_to(UI, "dialog", info);
+    let ui = tab_ui(app, info.tab);
+    let _ = app.emit_to(ui.as_str(), "dialog", info);
 }
 
 #[tauri::command]
@@ -532,10 +657,14 @@ async fn dialog_reply(app: AppHandle, id: u32, ok: bool, text: Option<String>) {
 }
 
 pub(crate) fn on_download(app: &AppHandle, info: DownloadInfo) {
-    if !info.path.is_empty() {
-        state(app).files.insert(info.path.clone());
-    }
-    let _ = app.emit_to(UI, "download", info);
+    let focused = {
+        let mut t = state(app);
+        if !info.path.is_empty() {
+            t.files.insert(info.path.clone());
+        }
+        if t.wins.contains_key(&t.focused) { t.focused.clone() } else { t.wins.keys().next().cloned().unwrap_or_else(|| MAIN.into()) }
+    };
+    let _ = app.emit_to(ui_label(&focused).as_str(), "download", info);
 }
 
 fn may_open(app: &AppHandle, path: &str) -> bool {
@@ -588,12 +717,187 @@ async fn download_action(app: AppHandle, id: u32, action: String, path: Option<S
 #[tauri::command]
 async fn clear_browsing_data(app: AppHandle) {
     #[cfg(windows)]
-    if let Some(ui) = app.get_webview(UI) {
+    if let Ok(ui) = ui_view(&app) {
         native::clear_browsing_data(&ui);
     }
 }
 
 const PASSWORDS_JS: &str = include_str!("../../ui/passwords.js");
+const MINI_JS: &str = include_str!("../../ui/mini.js");
+
+fn mini_label(id: u32) -> String {
+    format!("mini-{id}")
+}
+
+fn mini_open(app: &AppHandle, id: u32) {
+    let Some(w) = owner(app, id) else { return };
+    if state(app).minis.contains(&id) || app.get_webview(&label(id)).is_none() {
+        return;
+    }
+    let Some(src) = app.get_window(&w) else { return };
+    let (mw, mh) = (480.0, 270.0);
+    let (x, y) = src
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let s = m.scale_factor();
+            let wa = m.work_area();
+            (
+                (wa.position.x as f64 + wa.size.width as f64) / s - mw - 24.0,
+                (wa.position.y as f64 + wa.size.height as f64) / s - mh - 24.0,
+            )
+        })
+        .unwrap_or((120.0, 120.0));
+    let Ok(win) = tauri::window::WindowBuilder::new(app, mini_label(id))
+        .title("Vela — мини-плеер")
+        .inner_size(mw, mh)
+        .min_inner_size(240.0, 135.0)
+        .position(x, y)
+        .decorations(false)
+        .shadow(true)
+        .always_on_top(true)
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .build()
+    else {
+        return;
+    };
+    let next = {
+        let mut t = state(app);
+        t.minis.insert(id);
+        t.wins.get(&w).filter(|x| x.active == Some(id)).map(|x| {
+            x.order.iter().rev().find(|o| **o != id && !t.minis.contains(o)).copied()
+        })
+    };
+    match next {
+        Some(Some(n)) => activate_tab(app, n),
+        Some(None) => {
+            if let Ok(n) = create_tab(app, &w, None) {
+                let _ = app.emit_to(ui_label(&w).as_str(), "tab-opened", n);
+                activate_tab(app, n);
+            }
+        }
+        None => {}
+    }
+    {
+        let mut t = state(app);
+        if let Some(x) = t.wins.get_mut(&w).filter(|x| x.active == Some(id)) {
+            x.active = None;
+        }
+        t.hidden_at.remove(&id);
+    }
+    if let Some(view) = app.get_webview(&label(id)) {
+        let _ = view.reparent(&win);
+        let _ = view.set_position(PhysicalPosition::new(0, 0));
+        if let Ok(sz) = win.inner_size() {
+            let _ = view.set_size(sz);
+        }
+        let _ = view.show();
+        #[cfg(windows)]
+        {
+            native::set_memory_low(&view, false);
+            native::eval(&view, "window.__velaMini && window.__velaMini(true, true)".into(), |_| {});
+        }
+    }
+    let _ = app.emit_to(ui_label(&w).as_str(), "tab-mini", serde_json::json!({ "id": id, "on": true }));
+    let handle = app.clone();
+    win.on_window_event(move |e| match e {
+        WindowEvent::Resized(sz) => {
+            if let Some(v) = handle.get_webview(&label(id)) {
+                let _ = v.set_size(*sz);
+            }
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let h = handle.clone();
+            tauri::async_runtime::spawn(async move { mini_back(&h, id, false) });
+        }
+        _ => {}
+    });
+}
+
+fn mini_back(app: &AppHandle, id: u32, activate: bool) {
+    if !state(app).minis.remove(&id) {
+        return;
+    }
+    let w = owner(app, id);
+    let target = w.as_ref().and_then(|w| app.get_window(w));
+    if let Some(view) = app.get_webview(&label(id)) {
+        #[cfg(windows)]
+        native::eval(&view, "window.__velaMini && window.__velaMini(false)".into(), |_| {});
+        match &target {
+            Some(t) => {
+                let _ = view.hide();
+                let _ = view.reparent(t);
+                #[cfg(windows)]
+                if !activate {
+                    native::set_memory_low(&view, true);
+                }
+            }
+            None => {
+                let _ = view.close();
+            }
+        }
+    }
+    if let Some(m) = app.get_window(&mini_label(id)) {
+        let _ = m.destroy();
+    }
+    let Some(w) = w.filter(|_| target.is_some()) else { return };
+    let _ = app.emit_to(ui_label(&w).as_str(), "tab-mini", serde_json::json!({ "id": id, "on": false }));
+    if activate {
+        activate_tab(app, id);
+        if let Some(t) = target {
+            let _ = t.set_focus();
+        }
+    } else {
+        state(app).hidden_at.insert(id, std::time::Instant::now());
+    }
+}
+
+fn on_mini_msg(app: &AppHandle, tab: u32, json: String) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else { return };
+    let Some(kind) = v.get("velaMini").and_then(|k| k.as_str()).map(String::from) else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mini = app.get_window(&mini_label(tab));
+        match kind.as_str() {
+            "open" => mini_open(&app, tab),
+            "back" => mini_back(&app, tab, true),
+            "close" => {
+                #[cfg(windows)]
+                if let Some(view) = app.get_webview(&label(tab)) {
+                    native::eval(&view, "window.__velaMiniPause && window.__velaMiniPause()".into(), |_| {});
+                }
+                mini_back(&app, tab, false);
+            }
+            "pin" => {
+                if let Some(m) = mini {
+                    let on = !m.is_always_on_top().unwrap_or(true);
+                    let _ = m.set_always_on_top(on);
+                    #[cfg(windows)]
+                    if let Some(view) = app.get_webview(&label(tab)) {
+                        native::eval(&view, format!("window.__velaMiniPin && window.__velaMiniPin({on})"), |_| {});
+                    }
+                }
+            }
+            "drag" => {
+                if let Some(m) = mini {
+                    let _ = m.start_dragging();
+                }
+            }
+            "resize" => {
+                if let Some(m) = mini {
+                    #[cfg(windows)]
+                    if let Ok(h) = m.hwnd() {
+                        let h = h.0 as isize;
+                        let _ = app.run_on_main_thread(move || native::start_resize(h));
+                    }
+                }
+            }
+            _ => {}
+        }
+    });
+}
 
 fn on_pw_msg(app: &AppHandle, tab: u32, source: String, json: String) {
     #[derive(serde::Deserialize)]
@@ -628,7 +932,7 @@ fn on_pw_msg(app: &AppHandle, tab: u32, source: String, json: String) {
         "save" => {
             if let Some((token, update)) = passwords::offer(app, origin.clone(), req.u.clone(), req.p) {
                 let host = Url::parse(&origin).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default();
-                let _ = app.emit_to(UI, "pw-offer", serde_json::json!({ "token": token, "host": host, "username": req.u, "update": update, "tab": tab }));
+                let _ = app.emit_to(tab_ui(app, tab).as_str(), "pw-offer", serde_json::json!({ "token": token, "host": host, "username": req.u, "update": update, "tab": tab }));
             }
         }
         _ => {}
@@ -824,7 +1128,7 @@ async fn set_translate(app: AppHandle, lang: String, sel: bool, ui: String) {
         t.tr_lang = lang.clone();
         t.tr_sel = sel;
         t.tr_ui = ui.clone();
-        t.order.clone()
+        t.owner.keys().copied().collect::<Vec<_>>()
     };
     let script = format!("window.__velaCfg && window.__velaCfg({})", serde_json::json!({ "lang": lang, "sel": sel, "ui": ui }));
     for id in ids {
@@ -851,15 +1155,21 @@ async fn translate_page(app: AppHandle, id: u32, on: bool) {
 async fn set_theme_bg(app: AppHandle, rgb: [u8; 3], panel: [u8; 3]) {
     let c = tauri::window::Color(rgb[0], rgb[1], rgb[2], 255);
     let p = tauri::window::Color(panel[0], panel[1], panel[2], 255);
-    let ids = { let mut t = state(&app); t.bg = c; t.order.clone() };
-    let _ = main_window(&app).set_background_color(Some(c));
+    let (ids, wins) = {
+        let mut t = state(&app);
+        t.bg = c;
+        (t.owner.keys().copied().collect::<Vec<_>>(), t.wins.keys().cloned().collect::<Vec<_>>())
+    };
     for id in ids {
         if let Some(wv) = app.get_webview(&label(id)) {
             let _ = wv.set_background_color(Some(c));
         }
     }
-    if let Some(ui) = app.get_webview(UI) { let _ = ui.set_background_color(Some(p)); }
-    if let Some(ov) = app.get_webview(OVERLAY) { let _ = ov.set_background_color(Some(p)); }
+    for w in wins {
+        if let Some(win) = app.get_window(&w) { let _ = win.set_background_color(Some(c)); }
+        if let Some(ui) = app.get_webview(&ui_label(&w)) { let _ = ui.set_background_color(Some(p)); }
+        if let Some(ov) = app.get_webview(&ov_label(&w)) { let _ = ov.set_background_color(Some(p)); }
+    }
 }
 
 const EXT_POPUP: &str = "extpop";
@@ -887,7 +1197,11 @@ async fn recv<T: Send + 'static>(rx: std::sync::mpsc::Receiver<T>) -> Option<T> 
 }
 
 fn ui_view(app: &AppHandle) -> Result<tauri::Webview, String> {
-    app.get_webview(UI).ok_or_else(|| "Окно недоступно".to_string())
+    if let Some(v) = app.get_webview(UI) {
+        return Ok(v);
+    }
+    let wins: Vec<String> = state(app).wins.keys().cloned().collect();
+    wins.iter().find_map(|w| app.get_webview(&ui_label(w))).ok_or_else(|| "Окно недоступно".to_string())
 }
 
 async fn engine_list(app: &AppHandle) -> Vec<native::ExtState> {
@@ -1001,21 +1315,23 @@ async fn ext_uninstall(app: AppHandle, id: String) {
 }
 
 #[tauri::command]
-async fn ext_popup(app: AppHandle, id: String, page: String, x: f64, y: f64) -> Result<(), String> {
+async fn ext_popup(app: AppHandle, webview: tauri::Webview, id: String, page: String, x: f64, y: f64) -> Result<(), String> {
     if !id.bytes().all(|c| c.is_ascii_lowercase()) || page.contains("..") {
         return Err("bad id".into());
     }
     let url: Url = format!("chrome-extension://{id}/{page}").parse().map_err(|_| "bad url")?;
     *POPUP_AT.lock().unwrap() = (x, y);
-    let win = main_window(&app);
-    if let Some(pop) = app.get_webview(EXT_POPUP) {
+    let wl = win_of(&webview);
+    let pl = pop_label(&wl);
+    let win = app.get_window(&wl).ok_or("Окно недоступно")?;
+    if let Some(pop) = app.get_webview(&pl) {
         let _ = pop.hide();
         let _ = pop.set_size(LogicalSize::new(200.0, 60.0));
         let _ = pop.navigate(url);
         return Ok(());
     }
     let a2 = app.clone();
-    let builder = WebviewBuilder::new(EXT_POPUP, WebviewUrl::External(url))
+    let builder = WebviewBuilder::new(&pl, WebviewUrl::External(url))
         .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(tauri::window::Color(28, 28, 28, 255))
@@ -1030,7 +1346,7 @@ async fn ext_popup(app: AppHandle, id: String, page: String, x: f64, y: f64) -> 
     let _ = pop.hide();
     let a3 = app.clone();
     native::on_lost_focus(&pop, move || {
-        if let Some(p) = a3.get_webview(EXT_POPUP) {
+        if let Some(p) = a3.get_webview(&pl) {
             let _ = p.hide();
         }
     });
@@ -1041,11 +1357,12 @@ fn fit_popup(app: &AppHandle, wv: &tauri::Webview, first: bool) {
     const MEASURE: &str = "(()=>{const d=document.documentElement,b=document.body||d;\
         return [Math.max(d.scrollWidth,b.scrollWidth),Math.max(d.scrollHeight,b.scrollHeight)]})()";
     let app = app.clone();
+    let pl = wv.label().to_string();
     native::eval(wv, MEASURE.to_string(), move |json| {
-        let Some(pop) = app.get_webview(EXT_POPUP) else { return };
+        let Some(pop) = app.get_webview(&pl) else { return };
         let v: Vec<f64> = serde_json::from_str(&json).unwrap_or_default();
         let (w, h) = (v.first().copied().unwrap_or(320.0), v.get(1).copied().unwrap_or(400.0));
-        let win = main_window(&app);
+        let win = pop.window();
         let scale = win.scale_factor().unwrap_or(1.0);
         let max = win.inner_size().unwrap_or_default().to_logical::<f64>(scale);
         let (x, y) = *POPUP_AT.lock().unwrap();
@@ -1062,7 +1379,7 @@ fn fit_popup(app: &AppHandle, wv: &tauri::Webview, first: bool) {
                 std::thread::sleep(Duration::from_millis(350));
                 let a3 = a2.clone();
                 let _ = a2.run_on_main_thread(move || {
-                    if let Some(p) = a3.get_webview(EXT_POPUP) {
+                    if let Some(p) = a3.get_webview(&pl) {
                         fit_popup(&a3, &p, false);
                     }
                 });
@@ -1072,8 +1389,8 @@ fn fit_popup(app: &AppHandle, wv: &tauri::Webview, first: bool) {
 }
 
 #[tauri::command]
-async fn ext_popup_hide(app: AppHandle) {
-    if let Some(p) = app.get_webview(EXT_POPUP) {
+async fn ext_popup_hide(app: AppHandle, webview: tauri::Webview) {
+    if let Some(p) = app.get_webview(&pop_label(&win_of(&webview))) {
         let _ = p.hide();
     }
 }
@@ -1117,22 +1434,25 @@ async fn toggle_devtools(app: AppHandle, id: u32) {
         if let Some(h) = existing.filter(|h| native::is_window(*h)) {
             native::close(h);
             state(&app).devtools.remove(&id);
-            layout(&app);
+            if let Some(w) = owner(&app, id) {
+                layout(&app, &w);
+            }
             return;
         }
         let Some(view) = app.get_webview(&label(id)) else { return };
         let Some(pid) = native::open_devtools(&view) else { return };
         let known: Vec<isize> = state(&app).devtools.values().copied().collect();
-        let parent = main_window(&app).hwnd().map(|h| h.0 as isize).unwrap_or(0);
+        let Some(w) = owner(&app, id) else { return };
+        let parent = app.get_window(&w).and_then(|x| x.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
         for _ in 0..40 {
             sleep(75).await;
             if let Some(h) = native::find_devtools(pid, &known) {
                 native::embed(h, parent);
-                if let Some(ui) = app.get_webview(UI) {
+                if let Some(ui) = app.get_webview(&ui_label(&w)) {
                     native::remember_ui(&ui);
                 }
                 state(&app).devtools.insert(id, h);
-                layout(&app);
+                layout(&app, &w);
                 watch_devtools(app.clone(), id, h);
                 return;
             }
@@ -1161,7 +1481,11 @@ fn watch_devtools(app: AppHandle, id: u32, h: isize) {
                 };
                 if removed {
                     let a = app.clone();
-                    let _ = app.run_on_main_thread(move || layout(&a));
+                    let _ = app.run_on_main_thread(move || {
+                        if let Some(w) = owner(&a, id) {
+                            layout(&a, &w);
+                        }
+                    });
                 }
                 return;
             }
@@ -1179,13 +1503,14 @@ pub(crate) fn on_shortcut(app: &AppHandle, id: u32, action: &'static str) {
             tauri::async_runtime::spawn(async move { toggle_devtools(app, id).await });
         }
         "focus-address" => {
-            if let Some(ui) = app.get_webview(UI) {
-                let _ = ui.set_focus();
+            let ui = tab_ui(app, id);
+            if let Some(v) = app.get_webview(&ui) {
+                let _ = v.set_focus();
             }
-            let _ = app.emit_to(UI, "shortcut", action);
+            let _ = app.emit_to(ui.as_str(), "shortcut", action);
         }
         _ => {
-            let _ = app.emit_to(UI, "shortcut", action);
+            let _ = app.emit_to(tab_ui(app, id).as_str(), "shortcut", action);
         }
     }
 }
@@ -1233,8 +1558,9 @@ async fn vpn_status() -> bool {
 }
 
 static PENDING_UPDATE: Mutex<Option<tauri_plugin_updater::Update>> = Mutex::new(None);
+static LAST_UPDATE: Mutex<Option<UpdateInfo>> = Mutex::new(None);
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct UpdateInfo {
     version: String,
@@ -1262,7 +1588,16 @@ async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
         notes: u.body.clone().unwrap_or_default(),
     });
     *PENDING_UPDATE.lock().unwrap() = update;
+    *LAST_UPDATE.lock().unwrap() = info.clone();
+    if let Some(i) = &info {
+        let _ = app.emit("update-available", i);
+    }
     Ok(info)
+}
+
+#[tauri::command]
+fn update_status() -> Option<UpdateInfo> {
+    LAST_UPDATE.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -1297,10 +1632,10 @@ fn sleep_idle_tabs(app: &AppHandle) {
     let (mins, list) = {
         let t = state(app);
         let list: Vec<u32> = t
-            .order
-            .iter()
+            .owner
+            .keys()
             .copied()
-            .filter(|id| Some(*id) != t.active && !t.asleep.contains_key(id) && !t.devtools.contains_key(id))
+            .filter(|id| !t.is_active(*id) && !t.asleep.contains_key(id) && !t.devtools.contains_key(id) && !t.minis.contains(id))
             .filter(|id| t.hidden_at.get(id).is_some_and(|h| h.elapsed() >= Duration::from_secs(t.sleep_mins * 60)))
             .collect();
         (t.sleep_mins, list)
@@ -1322,7 +1657,7 @@ fn sleep_idle_tabs(app: &AppHandle) {
             }
             {
                 let mut t = state(&app);
-                if t.active == Some(id) || !t.order.contains(&id) {
+                if t.is_active(id) || !t.owner.contains_key(&id) {
                     return;
                 }
                 t.asleep.insert(id, url.to_string());
@@ -1330,21 +1665,23 @@ fn sleep_idle_tabs(app: &AppHandle) {
             }
             let v = view.clone();
             let _ = app.run_on_main_thread(move || { let _ = v.close(); });
-            let _ = app.emit_to(UI, "tab-sleep", serde_json::json!({ "id": id, "on": true }));
+            let _ = app.emit_to(tab_ui(&app, id).as_str(), "tab-sleep", serde_json::json!({ "id": id, "on": true }));
         });
     }
 }
 
 #[tauri::command]
-async fn reorder_tabs(app: AppHandle, ids: Vec<u32>) {
+async fn reorder_tabs(app: AppHandle, webview: tauri::Webview, ids: Vec<u32>) {
+    let w = win_of(&webview);
     let mut t = state(&app);
-    if ids.len() == t.order.len() && ids.iter().all(|i| t.order.contains(i)) {
-        t.order = ids;
+    let win = t.win(&w);
+    if ids.len() == win.order.len() && ids.iter().all(|i| win.order.contains(i)) {
+        win.order = ids;
     }
 }
 
 fn set_chrome_visible(app: &AppHandle, on: bool) {
-    let active = state(app).active;
+    let active = state(app).active_in(MAIN);
     let mut views: Vec<tauri::Webview> = [UI, OVERLAY].iter().filter_map(|l| app.get_webview(l)).collect();
     if let Some(v) = active.and_then(|id| app.get_webview(&label(id))) {
         views.push(v);
@@ -1359,7 +1696,7 @@ fn set_chrome_visible(app: &AppHandle, on: bool) {
         }
     }
     if on {
-        layout(app);
+        layout(app, MAIN);
     }
 }
 
@@ -1368,7 +1705,7 @@ async fn welcome_show(app: AppHandle) -> Result<(), String> {
     if app.get_webview(WELCOME).is_some() {
         return Ok(());
     }
-    let win = main_window(&app);
+    let win = app.get_window(MAIN).ok_or("Окно недоступно")?;
     let scale = win.scale_factor().unwrap_or(1.0);
     let size = win.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
     let bg = state(&app).bg;
@@ -1416,6 +1753,299 @@ fn browser_args() -> &'static str {
     })
 }
 
+fn build_window(app: &AppHandle, w: &str, at: Option<LogicalPosition<f64>>, size: LogicalSize<f64>) -> tauri::Result<Window> {
+    let bg = state(app).bg;
+    let mut b = tauri::window::WindowBuilder::new(app, w)
+        .title("Vela")
+        .visible(at.is_none() || w == MAIN)
+        .inner_size(size.width, size.height)
+        .min_inner_size(640.0, 400.0)
+        .decorations(false)
+        .shadow(true)
+        .background_color(bg);
+    b = match at {
+        Some(p) => b.position(p.x, p.y),
+        None => b.center(),
+    };
+    let win = b.build()?;
+    state(app).win(w);
+    let top = state(app).top;
+    let ui = WebviewBuilder::new(ui_label(w), WebviewUrl::App("index.html".into()))
+        .additional_browser_args(browser_args())
+        .browser_extensions_enabled(true)
+        .background_color(tauri::window::Color(11, 11, 11, 255))
+        .devtools(cfg!(debug_assertions));
+    win.add_child(ui, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, top))?;
+    let overlay = WebviewBuilder::new(ov_label(w), WebviewUrl::App("overlay.html".into()))
+        .additional_browser_args(browser_args())
+        .browser_extensions_enabled(true)
+        .background_color(tauri::window::Color(28, 28, 28, 255))
+        .devtools(cfg!(debug_assertions));
+    let ov = win.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
+    ov.hide()?;
+    let (handle, wl) = (app.clone(), w.to_string());
+    win.on_window_event(move |e| match e {
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            layout(&handle, &wl);
+            let _ = handle.emit_to(ui_label(&wl).as_str(), "resized", ());
+        }
+        WindowEvent::Focused(true) => state(&handle).focused = wl.clone(),
+        WindowEvent::Destroyed => forget_window(&handle, &wl),
+        _ => {}
+    });
+    Ok(win)
+}
+
+fn forget_window(app: &AppHandle, w: &str) {
+    let mut t = state(app);
+    t.wins.remove(w);
+    if t.spare.as_deref() == Some(w) {
+        t.spare = None;
+    }
+    if let Some(s) = t.spare.clone() {
+        if t.wins.keys().all(|k| *k == s) {
+            t.spare = None;
+            if let Some(win) = app.get_window(&s) {
+                let _ = win.destroy();
+            }
+        }
+    }
+    let gone: Vec<u32> = t.owner.iter().filter(|(_, o)| *o == w).map(|(id, _)| *id).collect();
+    for id in gone {
+        t.owner.remove(&id);
+        t.devtools.remove(&id);
+        t.thumbs.remove(&id);
+        t.asleep.remove(&id);
+        t.hidden_at.remove(&id);
+        t.meta.remove(&id);
+    }
+}
+
+#[tauri::command]
+async fn window_tabs(app: AppHandle, webview: tauri::Webview) -> serde_json::Value {
+    let w = win_of(&webview);
+    let t = state(&app);
+    let Some(win) = t.wins.get(&w) else { return serde_json::Value::Null };
+    let tabs: Vec<TabInfo> = win
+        .order
+        .iter()
+        .map(|id| t.meta.get(id).cloned().unwrap_or(TabInfo { id: *id, ..Default::default() }))
+        .collect();
+    let asleep: Vec<u32> = win.order.iter().copied().filter(|id| t.asleep.contains_key(id)).collect();
+    serde_json::json!({ "tabs": tabs, "active": win.active, "asleep": asleep })
+}
+
+fn move_tab(app: &AppHandle, id: u32, to: &str) -> bool {
+    let Some(from) = owner(app, id) else { return false };
+    if from == to {
+        return false;
+    }
+    let Some(target) = app.get_window(to) else { return false };
+    #[cfg(windows)]
+    if let Some(h) = state(app).devtools.remove(&id) {
+        native::close(h);
+    }
+    let (next, empty) = {
+        let mut t = state(app);
+        let src = t.win(&from);
+        src.order.retain(|x| *x != id);
+        let next = if src.active == Some(id) {
+            src.active = None;
+            src.order.last().copied()
+        } else {
+            None
+        };
+        let empty = src.order.is_empty();
+        t.owner.insert(id, to.to_string());
+        t.win(to).order.push(id);
+        (next, empty)
+    };
+    if let Some(view) = app.get_webview(&label(id)) {
+        let _ = view.hide();
+        let _ = view.reparent(&target);
+    }
+    let _ = app.emit_to(ui_label(&from).as_str(), "tab-gone", id);
+    if empty {
+        if let Some(win) = app.get_window(&from) {
+            let _ = win.destroy();
+        }
+    } else if let Some(n) = next {
+        activate_tab(app, n);
+    }
+    true
+}
+
+fn strip_at(app: &AppHandle, skip: &str, x: f64, y: f64) -> Option<(String, f64)> {
+    let (labels, top) = {
+        let t = state(app);
+        (t.wins.keys().cloned().collect::<Vec<_>>(), t.top)
+    };
+    for w in labels.into_iter().filter(|w| w != skip) {
+        let Some(win) = app.get_window(&w) else { continue };
+        if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(false) {
+            continue;
+        }
+        let (Ok(p), Ok(sz), Ok(scale)) = (win.inner_position(), win.inner_size(), win.scale_factor()) else { continue };
+        let strip = top.min(48.0) * scale;
+        if x >= p.x as f64 && x <= p.x as f64 + sz.width as f64 && y >= p.y as f64 && y <= p.y as f64 + strip {
+            return Some((w, (x - p.x as f64) / scale));
+        }
+    }
+    None
+}
+
+fn adopt(app: &AppHandle, id: u32, to: &str, x: f64) {
+    if !move_tab(app, id, to) {
+        return;
+    }
+    let (info, asleep) = {
+        let t = state(app);
+        (t.meta.get(&id).cloned().unwrap_or(TabInfo { id, ..Default::default() }), t.asleep.contains_key(&id))
+    };
+    let _ = app.emit_to(ui_label(to).as_str(), "tab-adopt", serde_json::json!({ "info": info, "x": x, "asleep": asleep, "drag": drag_held() }));
+    activate_tab(app, id);
+    if let Some(win) = app.get_window(to) {
+        let _ = win.set_focus();
+    }
+}
+
+fn drag_held() -> bool {
+    #[cfg(windows)]
+    return native::mouse_down();
+    #[cfg(not(windows))]
+    false
+}
+
+fn watch_drop(app: AppHandle, w: String) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        let mut hit: Option<(String, f64)> = None;
+        let mut dwell = 0;
+        #[cfg(windows)]
+        for _ in 0..2400 {
+            let down = native::mouse_down();
+            let over = app.cursor_position().ok().and_then(|c| strip_at(&app, &w, c.x, c.y));
+            match (&over, &hit) {
+                (Some((a, _)), Some((b, _))) if a == b => dwell += 1,
+                _ => dwell = 0,
+            }
+            hit = over;
+            if !down || dwell >= 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let Some((to, x)) = hit else { return };
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let ids = state(&a).wins.get(&w).map(|x| x.order.clone()).unwrap_or_default();
+            for id in ids {
+                adopt(&a, id, &to, x);
+            }
+        });
+    });
+}
+
+#[tauri::command]
+async fn tab_detach(app: AppHandle, webview: tauri::Webview, id: u32, gx: f64, gy: f64) -> Result<(), String> {
+    let from = win_of(&webview);
+    if owner(&app, id).as_deref() != Some(from.as_str()) {
+        return Err("Вкладка не найдена".into());
+    }
+    let src = webview.window();
+    let scale = src.scale_factor().unwrap_or(1.0);
+    let size = src.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
+    let c = app.cursor_position().map_err(|e| e.to_string())?;
+    let (w, ready) = {
+        let mut t = state(&app);
+        match t.spare.take() {
+            Some(s) => (s, true),
+            None => {
+                t.next_win += 1;
+                (format!("w{}", t.next_win), false)
+            }
+        }
+    };
+    let at = LogicalPosition::new(c.x / scale - gx, c.y / scale - gy);
+    let a = app.clone();
+    let wl = w.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        let built = if ready {
+            a.get_window(&wl).map(|win| {
+                let _ = win.set_size(size);
+                let _ = win.set_position(at);
+            }).is_some()
+        } else {
+            build_window(&a, &wl, Some(at), size).is_ok()
+        };
+        let ok = built && move_tab(&a, id, &wl);
+        if ok {
+            activate_tab(&a, id);
+            layout(&a, &wl);
+            if let Some(win) = a.get_window(&wl) {
+                let _ = win.show();
+                let _ = win.set_focus();
+                #[cfg(windows)]
+                if native::mouse_down() {
+                    let _ = win.start_dragging();
+                }
+            }
+        }
+        let _ = tx.send(ok);
+    });
+    if recv(rx).await != Some(true) {
+        return Err("Не удалось открыть окно".into());
+    }
+    watch_drop(app, w);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_prewarm(app: AppHandle, webview: tauri::Webview) {
+    let src = webview.window();
+    let scale = src.scale_factor().unwrap_or(1.0);
+    let Ok(size) = src.inner_size().map(|s| s.to_logical::<f64>(scale)) else { return };
+    let w = {
+        let mut t = state(&app);
+        if t.spare.is_some() {
+            return;
+        }
+        t.next_win += 1;
+        let w = format!("w{}", t.next_win);
+        t.spare = Some(w.clone());
+        w
+    };
+    let a = app.clone();
+    let wl = w.clone();
+    let _ = app.run_on_main_thread(move || {
+        if build_window(&a, &wl, Some(LogicalPosition::new(-32000.0, -32000.0)), size).is_err() {
+            state(&a).spare = None;
+        }
+    });
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(20));
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let mut t = state(&a);
+            if t.spare.as_deref() == Some(w.as_str()) {
+                t.spare = None;
+                drop(t);
+                if let Some(win) = a.get_window(&w) {
+                    let _ = win.destroy();
+                }
+            }
+        });
+    });
+}
+
+#[tauri::command]
+async fn window_drag(app: AppHandle, webview: tauri::Webview) {
+    let w = win_of(&webview);
+    let _ = webview.window().start_dragging();
+    watch_drop(app, w);
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1427,51 +2057,19 @@ fn main() {
             ext_install, ext_list, ext_toggle, ext_uninstall, ext_popup, ext_popup_hide,
             set_translate, translate_page, set_theme_bg,
             vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
-            app_version, update_check, update_install,
+            app_version, update_check, update_status, update_install,
             pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
-            import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep
+            import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep,
+            window_tabs, tab_detach, tab_prewarm, window_drag
         ])
         .setup(|app| {
-            let win = tauri::window::WindowBuilder::new(app, "main")
-                .title("Vela")
-                .inner_size(1280.0, 800.0)
-                .min_inner_size(640.0, 400.0)
-                .decorations(false)
-                .shadow(true)
-                .background_color(BG)
-                .center()
-                .build()?;
-
-            let w = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
-            let ui = WebviewBuilder::new(UI, WebviewUrl::App("index.html".into()))
-                .additional_browser_args(browser_args())
-        .browser_extensions_enabled(true)
-                .background_color(tauri::window::Color(11, 11, 11, 255))
-                .devtools(cfg!(debug_assertions));
-            let top = state(app.handle()).top;
-            win.add_child(ui, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w.width, top))?;
-
-            let overlay = WebviewBuilder::new(OVERLAY, WebviewUrl::App("overlay.html".into()))
-                .additional_browser_args(browser_args())
-        .browser_extensions_enabled(true)
-                .background_color(tauri::window::Color(28, 28, 28, 255))
-                .devtools(cfg!(debug_assertions));
-            let ov = win.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
-            ov.hide()?;
-
+            build_window(app.handle(), MAIN, None, LogicalSize::new(1280.0, 800.0))?;
             let sleeper = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {
                     sleep(60_000).await;
                     let a = sleeper.clone();
                     let _ = sleeper.run_on_main_thread(move || sleep_idle_tabs(&a));
-                }
-            });
-            let handle = app.handle().clone();
-            win.on_window_event(move |e| {
-                if matches!(e, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
-                    layout(&handle);
-                    let _ = handle.emit_to(UI, "resized", ());
                 }
             });
             Ok(())

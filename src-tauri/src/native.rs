@@ -14,7 +14,7 @@ use webview2_com::{
     ProfileGetBrowserExtensionsCompletedHandler,
     WebMessageReceivedEventHandler,
     CapturePreviewCompletedHandler, ClearBrowsingDataCompletedHandler, DownloadStartingEventHandler,
-    FaviconChangedEventHandler, ScriptDialogOpeningEventHandler, StateChangedEventHandler,
+    FaviconChangedEventHandler, PermissionRequestedEventHandler, ScriptDialogOpeningEventHandler, StateChangedEventHandler,
 };
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, WPARAM};
@@ -36,6 +36,7 @@ static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
 thread_local! {
     static DOWNLOADS: RefCell<HashMap<u32, ICoreWebView2DownloadOperation>> = RefCell::new(HashMap::new());
+    static PERMS: RefCell<HashMap<u32, (ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>> = RefCell::new(HashMap::new());
     static DIALOGS: RefCell<HashMap<u32, (ICoreWebView2ScriptDialogOpeningEventArgs, ICoreWebView2Deferral)>> =
         RefCell::new(HashMap::new());
 }
@@ -92,6 +93,8 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
                     let s = take_pwstr(p);
                     if s.starts_with("{\"velaTr\"") {
                         crate::on_translate_msg(&app_msg, id, s);
+                    } else if s.starts_with("{\"velaMini\"") {
+                        crate::on_mini_msg(&app_msg, id, s);
                     } else if s.starts_with("{\"velaPw\"") {
                         let mut src = PWSTR::null();
                         if args.Source(&mut src).is_ok() {
@@ -189,6 +192,43 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
             Ok(())
         }));
         let _ = core.add_ScriptDialogOpening(&dialogs, &mut token);
+
+        let app_perm = app.clone();
+        let perms = PermissionRequestedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+            args.PermissionKind(&mut kind)?;
+            let name = match kind {
+                COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION => "geolocation",
+                COREWEBVIEW2_PERMISSION_KIND_CAMERA => "camera",
+                COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => "microphone",
+                COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => "notifications",
+                COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ => "clipboard",
+                COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS => "downloads",
+                COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS => "sensors",
+                COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE => "files",
+                COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS => "fonts",
+                COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES => "midi",
+                COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT => "windows",
+                COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY => {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                    return Ok(());
+                }
+                _ => "other",
+            };
+            let mut p = PWSTR::null();
+            args.Uri(&mut p)?;
+            let uri = take_pwstr(p);
+            let deferral = args.GetDeferral()?;
+            let dialog_id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            PERMS.with(|d| d.borrow_mut().insert(dialog_id, (args, deferral)));
+            crate::on_dialog(
+                &app_perm,
+                DialogInfo { id: dialog_id, tab: id, kind: "permission", message: name.into(), default_text: String::new(), uri },
+            );
+            Ok(())
+        }));
+        let _ = core.add_PermissionRequested(&perms, &mut token);
 
         if let Ok(c4) = core.cast::<ICoreWebView2_4>() {
             let app_dl = app.clone();
@@ -307,6 +347,16 @@ pub fn download_control(id: u32, action: &str) -> Option<&'static str> {
 }
 
 pub fn dialog_reply(id: u32, ok: bool, text: Option<String>) {
+    if let Some((args, deferral)) = PERMS.with(|d| d.borrow_mut().remove(&id)) {
+        unsafe {
+            if let Ok(a3) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
+                let _ = a3.SetSavesInProfile(text.as_deref() != Some("once"));
+            }
+            let _ = args.SetState(if ok { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
+            let _ = deferral.Complete();
+        }
+        return;
+    }
     let Some((args, deferral)) = DIALOGS.with(|d| d.borrow_mut().remove(&id)) else { return };
     unsafe {
         if ok {
@@ -612,4 +662,15 @@ pub fn playing_audio(view: &Webview, done: impl FnOnce(bool) + Send + 'static) {
         }
     });
     let _ = res;
+}
+
+pub fn mouse_down() -> bool {
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x01) < 0 }
+}
+
+pub fn start_resize(h: isize) {
+    unsafe {
+        let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+        let _ = PostMessageW(Some(hwnd(h)), WM_NCLBUTTONDOWN, WPARAM(HTBOTTOMRIGHT as usize), LPARAM(0));
+    }
 }

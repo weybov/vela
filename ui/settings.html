@@ -63,8 +63,6 @@
   .about img { width: 60px; height: 60px; border-radius: 15px; }
   .about .t { font-size: 19px; font-weight: 600; }
   .about .s { font-size: 12.5px; color: var(--g77); margin-top: 5px; line-height: 1.55; }
-  .keys { display: grid; grid-template-columns: 1fr auto; gap: 10px 20px; padding: 16px 18px; font-size: 13px; color: var(--gbb); }
-  .keys kbd { font-family: inherit; font-size: 11.5px; color: var(--gdd); background: var(--g23); border: 1px solid var(--g2f); border-radius: 6px; padding: 2px 7px; }
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px; }
   .th { border-radius: 12px; border: 1px solid var(--g26); background: var(--g1b); padding: 10px; cursor: default; transition: border-color .15s, background-color .15s; }
   .th:hover { background: var(--g21); }
@@ -207,18 +205,6 @@
         <label class="custom" title="Свой цвет"><input type="color" id="accCustom"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>
       </div>
     </div></div>
-    <h2>Горячие клавиши</h2>
-    <div class="card"><div class="keys">
-      <span>Новая вкладка</span><span><kbd>Ctrl</kbd> + <kbd>T</kbd></span>
-      <span>Закрыть вкладку</span><span><kbd>Ctrl</kbd> + <kbd>W</kbd></span>
-      <span>Следующая вкладка</span><span><kbd>Ctrl</kbd> + <kbd>Tab</kbd></span>
-      <span>Адресная строка</span><span><kbd>Ctrl</kbd> + <kbd>L</kbd></span>
-      <span>Добавить в закладки</span><span><kbd>Ctrl</kbd> + <kbd>D</kbd></span>
-      <span>Панель закладок</span><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd></span>
-      <span>История</span><span><kbd>Ctrl</kbd> + <kbd>H</kbd></span>
-      <span>Загрузки</span><span><kbd>Ctrl</kbd> + <kbd>J</kbd></span>
-      <span>Инструменты разработчика</span><span><kbd>F12</kbd></span>
-    </div></div>
   </section>
 
   <section id="translate">
@@ -332,7 +318,6 @@
     <h1>О браузере</h1>
     <div class="lead">&nbsp;</div>
     <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s"><span id="ver">Версия …</span> · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
-    <div style="margin-top:10px"><button class="btn" id="showWelcome">Показать экран приветствия</button></div>
     <h2>Обновления</h2>
     <div class="card">
       <div class="opt"><div class="body"><div class="t" id="updT">Обновления</div><div class="s" id="updS">Vela проверяет обновления при запуске</div></div><button class="btn" id="updBtn">Проверить</button></div>
@@ -686,7 +671,6 @@ document.querySelector('.cat[data-s="import"]').addEventListener('click', mountI
 invoke('app_version').then((v) => { document.querySelector('aside .ver').textContent = 'Vela ' + v; });
 
 
-document.getElementById('showWelcome').addEventListener('click', () => invoke('welcome_show'));
 invoke('app_version').then((v) => { document.getElementById('ver').textContent = 'Версия ' + v; });
 let updFound = null;
 document.getElementById('updBtn').addEventListener('click', async () => {

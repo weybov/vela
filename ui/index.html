@@ -25,6 +25,8 @@
   .tab.drop-on .tb { background: var(--acc-a); color: var(--gff); box-shadow: inset 0 0 0 1px var(--acc); }
   .tab.asleep .fav { opacity: .45; filter: grayscale(1); }
   .tab.asleep .t { opacity: .6; }
+  .tab.mini .tb::after { content: ""; flex: none; width: 14px; height: 10px; margin-left: 2px; border: 1.6px solid var(--acc, #22c55e); border-radius: 3px; background: linear-gradient(var(--acc, #22c55e), var(--acc, #22c55e)) right 1px bottom 1px / 6px 4px no-repeat; order: 2; }
+  .tab.mini .t { opacity: .75; }
   .tab-mark { position: fixed; z-index: 8; width: 2px; height: 24px; border-radius: 1px; background: var(--acc); pointer-events: none; }
   .tb {
     flex: 1; min-width: 0; height: 32px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 8px;
@@ -189,7 +191,11 @@
 
 <script>
 const { invoke } = window.__TAURI__.core;
-const { listen, emitTo } = window.__TAURI__.event;
+const { emitTo } = window.__TAURI__.event;
+const curWv = window.__TAURI__.webview.getCurrentWebview();
+const listen = (e, h) => curWv.listen(e, h);
+const OV = curWv.label.replace(/^ui/, 'overlay');
+const IS_MAIN = curWv.label === 'ui';
 const appWin = window.__TAURI__.window.getCurrentWindow();
 
 const tabs = new Map();
@@ -573,14 +579,38 @@ function syncTabOrder() {
 }
 function tabDragStart(e, el) {
   if (e.button !== 0 || e.target.closest('.x')) return;
-  tabDrag = { el, x0: e.clientX, grab: e.clientX - el.getBoundingClientRect().left, pid: e.pointerId, on: false };
+  tabDrag = { el, x0: e.clientX, y0: e.clientY, grab: e.clientX - el.getBoundingClientRect().left, pid: e.pointerId, on: false };
+}
+function tabDetach(d, e) {
+  tabDrag = null;
+  const id = tabIdOf(d.el);
+  try { d.el.releasePointerCapture(d.pid); } catch {}
+  d.el.classList.remove('dragging');
+  d.el.style.transform = '';
+  if (id == null) return;
+  const gx = $('list').getBoundingClientRect().left + d.grab;
+  invoke('tab_detach', { id, gx, gy: Math.max(8, Math.min(e.clientY - d.el.getBoundingClientRect().top, 30)) + 6 }).catch(() => {});
 }
 document.addEventListener('pointermove', (e) => {
   const d = tabDrag;
   if (!d) return;
+  if (d.synth) {
+    if (!(e.buttons & 1)) { tabDragEnd(); return; }
+    if (d.pid == null) { d.pid = e.pointerId; try { d.el.setPointerCapture(d.pid); } catch {} }
+  }
+  if (!d.on && tabs.size === 1 && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 6) {
+    tabDrag = null;
+    invoke('window_drag');
+    return;
+  }
+  if (d.on) {
+    const strip = document.querySelector('.tabs').getBoundingClientRect();
+    if (e.clientY > strip.bottom + 40 || e.clientY < -30 || e.clientX < -40 || e.clientX > innerWidth + 40) { tabDetach(d, e); return; }
+  }
   if (!d.on) {
     if (Math.abs(e.clientX - d.x0) < 6) return;
     d.on = true;
+    if (tabs.size > 1) invoke('tab_prewarm').catch(() => {});
     try { d.el.setPointerCapture(d.pid); } catch {}
     d.el.classList.add('dragging');
     hidePreview(true);
@@ -611,6 +641,7 @@ function tabDragEnd() {
 document.addEventListener('pointerup', tabDragEnd);
 document.addEventListener('pointercancel', tabDragEnd);
 
+listen('tab-mini', ({ payload: p }) => { tabs.get(p.id)?.el.classList.toggle('mini', !!p.on); });
 listen('tab-sleep', ({ payload: p }) => { tabs.get(p.id)?.el.classList.toggle('asleep', !!p.on); });
 let tabMark = null;
 function tabDropTarget(e) {
@@ -703,7 +734,33 @@ function setLoading(on) {
   loadingShown = on;
 }
 
-listen('tab-updated', ({ payload: p }) => {
+listen('tab-updated', ({ payload: p }) => applyInfo(p));
+listen('tab-gone', ({ payload: id }) => {
+  const t = tabs.get(id);
+  if (!t) return;
+  hidePreview(true);
+  tabs.delete(id);
+  t.el.classList.add('leave');
+  const done = () => t.el.remove();
+  t.el.addEventListener('transitionend', done, { once: true });
+  setTimeout(done, 300);
+});
+listen('tab-adopt', ({ payload: a }) => {
+  applyInfo(a.info);
+  const t = tabs.get(a.info.id);
+  if (!t) return;
+  t.el.classList.toggle('asleep', !!a.asleep);
+  const others = liveTabs().filter((x) => x !== t.el);
+  const ref = others.find((x) => a.x < x.getBoundingClientRect().left + x.offsetWidth / 2) || null;
+  flipMove(() => $('list').insertBefore(t.el, ref));
+  syncTabOrder();
+  if (a.drag) {
+    hidePreview(true);
+    tabDrag = { el: t.el, x0: a.x, y0: 0, grab: t.el.offsetWidth / 2, pid: null, on: true, synth: true };
+    t.el.classList.add('dragging');
+  }
+});
+function applyInfo(p) {
   addTab(p.id);
   const t = tabs.get(p.id);
   if (!t) return;
@@ -717,7 +774,7 @@ listen('tab-updated', ({ payload: p }) => {
   if (p.favicon) t.favicon = p.favicon;
   render(p.id);
   if (!isApp(t.url)) remember(t);
-});
+}
 listen('tab-opened', ({ payload: id }) => addTab(id));
 listen('tab-activated', ({ payload: id }) => { addTab(id); setActive(id); });
 listen('shortcut', ({ payload: a }) => {
@@ -736,7 +793,7 @@ let ovKind = null;
 const dialogs = [];
 function overlay(kind, data, box) {
   ovKind = kind;
-  emitTo('overlay', 'ov', { kind, ...data });
+  emitTo(OV, 'ov', { kind, ...data });
   invoke('overlay_show', { x: box.x, y: box.y, w: box.w, h: box.h, focus: !!box.focus });
 }
 function hideOverlay() {
@@ -842,7 +899,7 @@ async function checkUpdates(manual) {
     updInfo = await invoke('update_check');
   } catch { updInfo = null; }
   $('menu').classList.toggle('upd', !!updInfo);
-  if (updInfo) updNotice();
+  if (updInfo && manual) updNotice();
 }
 async function installUpdate() {
   if (updBusy) return;
@@ -1025,7 +1082,7 @@ function refreshDownloads() {
   val.style.strokeDashoffset = 69.1 * (1 - frac);
   $('dl').querySelector('.ring').style.opacity = activeDl.length ? 1 : 0;
   $('dl').classList.toggle('active', activeDl.length > 0);
-  if (ovKind === 'downloads') emitTo('overlay', 'ov', { kind: 'downloads', list: downloads.slice(0, 6) });
+  if (ovKind === 'downloads') emitTo(OV, 'ov', { kind: 'downloads', list: downloads.slice(0, 6) });
 }
 listen('download', ({ payload: d }) => {
   const i = downloads.findIndex((x) => x.id === d.id && x.started === d.started);
@@ -1051,9 +1108,9 @@ listen('dialog', ({ payload: d }) => {
 function nextDialog() {
   if (ovKind || !dialogs.length) return;
   const d = dialogs[0];
-  const w = 440;
+  const perm = d.kind === 'permission', w = perm ? 400 : 440;
   overlay('dialog', { dialog: d, host: hostOf(d.uri) || 'Страница' },
-    { x: (innerWidth - w) / 2, y: (barShown ? 118 : 86) + 14, w, h: d.kind === 'prompt' ? 210 : 160, focus: true });
+    { x: perm ? 12 : (innerWidth - w) / 2, y: (barShown ? 118 : 86) + 14, w, h: d.kind === 'prompt' ? 210 : 160, focus: true });
 }
 
 listen('ov-action', ({ payload: a }) => {
@@ -1271,7 +1328,21 @@ applySettings();
 drawBookmarks();
 refreshExt();
 refreshDownloads();
-newTab().finally(() => { if (!Store.get('welcomed')) invoke('welcome_show'); });
+(async () => {
+  let w = await invoke('window_tabs').catch(() => null);
+  while (!IS_MAIN && w && !(w.tabs && w.tabs.length)) {
+    await new Promise((r) => setTimeout(r, 60));
+    w = await invoke('window_tabs').catch(() => null);
+  }
+  if (w && w.tabs && w.tabs.length) {
+    for (const t of w.tabs) applyInfo(t);
+    for (const id of w.asleep || []) tabs.get(id)?.el.classList.add('asleep');
+    if (w.active != null) setActive(w.active);
+    return;
+  }
+  if (!IS_MAIN) return;
+  newTab().finally(() => { if (IS_MAIN && !Store.get('welcomed')) invoke('welcome_show'); });
+})();
 </script>
 </body>
 </html>

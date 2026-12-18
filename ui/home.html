@@ -51,6 +51,16 @@
   .btn:hover { background: var(--g2e); }
   .btn.pri { background: var(--gff); color: var(--g11); border-color: var(--gff); font-weight: 600; }
   .btn.pri:disabled { opacity: .35; }
+  .upd { position: fixed; right: 22px; bottom: 22px; width: 300px; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: var(--g1b); border: 1px solid var(--g2a); box-shadow: 0 18px 44px rgba(0,0,0,.4); animation: updIn .35s cubic-bezier(.2,.8,.2,1); }
+  .upd[hidden], .upd [hidden] { display: none; }
+  @keyframes updIn { from { opacity: 0; transform: translateY(10px); } }
+  .upd img { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+  .upd .ut { font-size: 14px; font-weight: 600; color: var(--gff); }
+  .upd .us { font-size: 12px; color: var(--g88); margin-top: 3px; line-height: 1.4; }
+  .upd .ub { display: flex; gap: 8px; margin-top: 10px; }
+  .upd .btn { height: 32px; padding: 0 14px; font-size: 12.5px; }
+  .upd .bar { height: 4px; border-radius: 2px; background: var(--g2a); margin-top: 10px; overflow: hidden; }
+  .upd .bar i { display: block; height: 100%; width: 0; background: var(--acc, #22c55e); transition: width .2s; }
 </style>
 </head>
 <body>
@@ -61,6 +71,15 @@
     <input name="text" id="q" placeholder="Найти в интернете" autofocus autocomplete="off" spellcheck="false">
   </form>
   <div class="tiles" id="tiles"></div>
+  <div class="upd" id="upd" hidden>
+    <img src="logo.svg" alt="">
+    <div style="flex:1;min-width:0">
+      <div class="ut" id="updT"></div>
+      <div class="us" id="updS"></div>
+      <div class="bar" id="updBar" hidden><i></i></div>
+      <div class="ub" id="updB"><button class="btn pri" id="updGo">Обновиться</button><button class="btn" id="updLater">Позже</button></div>
+    </div>
+  </div>
   <div class="modal" id="modal" hidden>
     <form class="box" id="mf">
       <div class="mh">Новый сайт</div>
@@ -190,6 +209,41 @@ document.getElementById('mf').addEventListener('submit', (e) => {
   sites.push([mName.value.trim() || defaultName(url) || hostOf(url), url]);
   save(); drawTiles(); closeModal();
 });
+
+const T = window.__TAURI__;
+if (T) {
+  const upd = document.getElementById("upd"), updT = document.getElementById("updT"), updS = document.getElementById("updS");
+  const bar = document.getElementById("updBar"), btns = document.getElementById("updB");
+  let busy = false, ver = "";
+  const show = (i) => {
+    if (!i || busy || sessionStorage.getItem("vela.updLater") === i.version) return;
+    ver = i.version;
+    updT.textContent = `Вышла Vela ${i.version}`;
+    updS.textContent = `Сейчас установлена ${i.current}`;
+    upd.hidden = false;
+  };
+  T.core.invoke("update_status").then(show).catch(() => {});
+  T.event.listen("update-available", ({ payload }) => show(payload));
+  T.event.listen("update-progress", ({ payload: p }) => {
+    if (!busy || !p.total) return;
+    const pct = Math.floor(p.got / p.total * 100);
+    bar.firstElementChild.style.width = pct + "%";
+    updS.textContent = `Загрузка обновления… ${pct}%`;
+  });
+  T.event.listen("update-ready", () => { if (busy) updS.textContent = "Устанавливаем обновление, Vela перезапустится…"; });
+  document.getElementById("updLater").addEventListener("click", () => {
+    sessionStorage.setItem("vela.updLater", ver);
+    upd.hidden = true;
+  });
+  document.getElementById("updGo").addEventListener("click", async () => {
+    busy = true; btns.hidden = true; bar.hidden = false;
+    updS.textContent = "Загрузка обновления…";
+    try { await T.core.invoke("update_install"); } catch (e) {
+      busy = false; btns.hidden = false; bar.hidden = true;
+      updS.textContent = String(e);
+    }
+  });
+}
 </script>
 </body>
 </html>
