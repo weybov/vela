@@ -19,6 +19,13 @@
   }
   .tab.enter { max-width: 0; opacity: 0; transform: translateY(6px); }
   .tab.leave { max-width: 0; opacity: 0; transform: translateY(4px); pointer-events: none; }
+  .tab.dragging { transition: none; position: relative; z-index: 3; }
+  .tab.dragging .tb { background: var(--g1f); color: var(--gff); box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+  .tab.settle { position: relative; z-index: 3; transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .tab.drop-on .tb { background: var(--acc-a); color: var(--gff); box-shadow: inset 0 0 0 1px var(--acc); }
+  .tab.asleep .fav { opacity: .45; filter: grayscale(1); }
+  .tab.asleep .t { opacity: .6; }
+  .tab-mark { position: fixed; z-index: 8; width: 2px; height: 24px; border-radius: 1px; background: var(--acc); pointer-events: none; }
   .tb {
     flex: 1; min-width: 0; height: 32px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 8px;
     font-size: 12.5px; color: var(--g9a); overflow: hidden; border-radius: 9px 9px 0 0;
@@ -228,6 +235,7 @@ function applySettings() {
   invoke('set_search', { engine: cfg.search });
   invoke('set_translate', { lang: cfg.trLang, sel: cfg.trSel, ui: uiLang() });
   invoke('pw_set_fill', { on: cfg.pwFill !== false });
+  invoke('set_tab_sleep', { mins: +cfg.tabSleep || 0 });
   updateBar();
 }
 Store.onChange('settings', applySettings);
@@ -323,6 +331,7 @@ let dragDone = false;
   let src = null, start = 0, ghost = null, mark = null, target = null;
   const reset = () => {
     ghost?.remove(); mark?.remove(); ghost = mark = null;
+    showTabDrop(null);
     bar.querySelectorAll('.drag-src,.drop-into').forEach((x) => x.classList.remove('drag-src', 'drop-into'));
   };
   bar.addEventListener('pointerdown', (e) => {
@@ -340,6 +349,15 @@ let dragDone = false;
       src.classList.add('drag-src');
     }
     ghost.style.left = e.clientX - 20 + 'px';
+    const onTabs = tabDropTarget(e);
+    showTabDrop(onTabs);
+    if (onTabs) {
+      ghost.style.top = e.clientY - 14 + 'px';
+      bar.querySelectorAll('.drop-into').forEach((x) => x.classList.remove('drop-into'));
+      mark.style.display = 'none';
+      target = { tab: onTabs };
+      return;
+    }
     ghost.style.top = bar.getBoundingClientRect().top + 4 + 'px';
     const from = +src.dataset.i, dragFolder = !!bookmarks[from].folder;
     const items = [...bar.querySelectorAll('.bk')];
@@ -367,6 +385,11 @@ let dragDone = false;
     src = null; reset();
     if (!dragged || !t) return;
     dragDone = true; setTimeout(() => { dragDone = false; }, 0);
+    if (t.tab) {
+      const b = bookmarks[from];
+      dropOnTabs(t.tab, b.folder ? b.items.map((x) => x.u) : [b.u]);
+      return;
+    }
     const [it] = bookmarks.splice(from, 1);
     if (t.into != null) {
       const f = bookmarks[t.into > from ? t.into - 1 : t.into];
@@ -514,11 +537,123 @@ function addTab(id) {
     else if (e.button === 0 && !e.target.closest('.x')) invoke('activate', { id });
   });
   el.querySelector('.x').addEventListener('click', () => closeTab(id));
+  el.addEventListener('pointerdown', (e) => tabDragStart(e, el));
   el.addEventListener('mouseenter', () => schedulePreview(id));
   $('list').appendChild(el);
   tabs.set(id, { url: '', title: '', loading: false, favicon: '', el });
   render(id);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('enter')));
+}
+
+let tabDrag = null;
+const tabIdOf = (el) => { for (const [k, t] of tabs) if (t.el === el) return k; return null; };
+const liveTabs = () => [...$('list').children].filter((x) => !x.classList.contains('leave'));
+function flipMove(fn) {
+  const els = liveTabs();
+  const before = new Map(els.map((x) => [x, x.offsetLeft]));
+  fn();
+  for (const x of els) {
+    if (tabDrag && x === tabDrag.el) continue;
+    const dx = before.get(x) - x.offsetLeft;
+    if (!dx) continue;
+    x.style.transition = 'none';
+    x.style.transform = `translateX(${dx}px)`;
+    void x.offsetWidth;
+    x.style.transition = '';
+    x.style.transform = '';
+  }
+}
+function syncTabOrder() {
+  const ids = liveTabs().map(tabIdOf).filter((x) => x != null);
+  const entries = ids.map((k) => [k, tabs.get(k)]);
+  for (const [k, t] of tabs) if (!ids.includes(k)) entries.push([k, t]);
+  tabs.clear();
+  entries.forEach(([k, t]) => tabs.set(k, t));
+  invoke('reorder_tabs', { ids: [...tabs.keys()] });
+}
+function tabDragStart(e, el) {
+  if (e.button !== 0 || e.target.closest('.x')) return;
+  tabDrag = { el, x0: e.clientX, grab: e.clientX - el.getBoundingClientRect().left, pid: e.pointerId, on: false };
+}
+document.addEventListener('pointermove', (e) => {
+  const d = tabDrag;
+  if (!d) return;
+  if (!d.on) {
+    if (Math.abs(e.clientX - d.x0) < 6) return;
+    d.on = true;
+    try { d.el.setPointerCapture(d.pid); } catch {}
+    d.el.classList.add('dragging');
+    hidePreview(true);
+  }
+  const list = $('list');
+  const w = d.el.offsetWidth;
+  const min = list.offsetLeft, max = list.offsetLeft + list.offsetWidth - w;
+  const left = Math.max(min, Math.min(e.clientX - d.grab, max));
+  const center = left + w / 2;
+  let before = null;
+  for (const o of liveTabs()) {
+    if (o === d.el) continue;
+    if (center < o.offsetLeft + o.offsetWidth / 2) { before = o; break; }
+  }
+  if (before !== d.el.nextElementSibling) flipMove(() => list.insertBefore(d.el, before));
+  d.el.style.transform = `translateX(${left - d.el.offsetLeft}px)`;
+});
+function tabDragEnd() {
+  const d = tabDrag;
+  tabDrag = null;
+  if (!d || !d.on) return;
+  d.el.classList.remove('dragging');
+  d.el.classList.add('settle');
+  d.el.style.transform = '';
+  setTimeout(() => d.el.classList.remove('settle'), 220);
+  syncTabOrder();
+}
+document.addEventListener('pointerup', tabDragEnd);
+document.addEventListener('pointercancel', tabDragEnd);
+
+listen('tab-sleep', ({ payload: p }) => { tabs.get(p.id)?.el.classList.toggle('asleep', !!p.on); });
+let tabMark = null;
+function tabDropTarget(e) {
+  const strip = document.querySelector('.tabs').getBoundingClientRect();
+  if (e.clientY > strip.bottom || e.clientY < strip.top) return null;
+  const els = liveTabs();
+  for (let i = 0; i < els.length; i++) {
+    const r = els[i].getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right) continue;
+    if (e.clientX > r.left + r.width * 0.25 && e.clientX < r.right - r.width * 0.25) return { into: tabIdOf(els[i]), el: els[i] };
+    return { at: e.clientX < r.left + r.width / 2 ? i : i + 1 };
+  }
+  return { at: els.length };
+}
+function showTabDrop(t) {
+  document.querySelectorAll('.tab.drop-on').forEach((x) => x.classList.remove('drop-on'));
+  if (!t) { tabMark?.remove(); tabMark = null; return; }
+  if (t.el) { t.el.classList.add('drop-on'); if (tabMark) tabMark.style.display = 'none'; return; }
+  if (!tabMark) { tabMark = document.createElement('i'); tabMark.className = 'tab-mark'; document.body.appendChild(tabMark); }
+  const els = liveTabs();
+  const strip = document.querySelector('.tabs').getBoundingClientRect();
+  const x = els.length ? (els[t.at] ? els[t.at].getBoundingClientRect().left : els[els.length - 1].getBoundingClientRect().right) : $('list').getBoundingClientRect().left;
+  tabMark.style.display = '';
+  tabMark.style.left = x - 1 + 'px';
+  tabMark.style.top = strip.top + 10 + 'px';
+}
+async function dropOnTabs(t, urls) {
+  urls = urls.filter(Boolean);
+  if (!urls.length) return;
+  if (t.into != null && urls.length === 1) {
+    await invoke('activate', { id: t.into });
+    invoke('navigate', { id: t.into, input: urls[0] });
+    return;
+  }
+  let at = t.into != null ? liveTabs().indexOf(tabs.get(t.into)?.el) + 1 : t.at;
+  for (const u of urls) {
+    const id = await newTab(u);
+    const el = tabs.get(id)?.el;
+    const ref = liveTabs().filter((x) => x !== el)[at] || null;
+    if (el) $('list').insertBefore(el, ref);
+    at++;
+  }
+  syncTabOrder();
 }
 
 function closeTab(id) {
@@ -1136,7 +1271,7 @@ applySettings();
 drawBookmarks();
 refreshExt();
 refreshDownloads();
-newTab().then(() => { if (!Store.get('welcomed')) invoke('welcome_show'); });
+newTab().finally(() => { if (!Store.get('welcomed')) invoke('welcome_show'); });
 </script>
 </body>
 </html>

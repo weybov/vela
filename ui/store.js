@@ -21,6 +21,7 @@ const SETTINGS_DEFAULT = {
   theme: 'dark', accent: '#2bb36a',
   autoUpdate: true,
   pwSave: true, pwFill: true,
+  tabSleep: 15,
   lang: 'auto',
 };
 function settings() {

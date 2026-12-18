@@ -152,6 +152,10 @@
   .pw-row .hb.armed { color: #ff8a80; background: #ff8a8020; }
   .pw-empty { padding: 26px 16px; text-align: center; color: var(--g77); font-size: 13px; line-height: 1.6; }
   .pw-count { font-size: 12px; color: var(--g66); margin: 12px 4px 0; }
+  .sleep-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sleep-opts button { height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--g2c); background: var(--g14); color: var(--gcc); font: inherit; font-size: 13px; transition: background-color .15s, border-color .15s, color .15s; }
+  .sleep-opts button:hover { background: var(--g1f); color: var(--gff); }
+  .sleep-opts button.on { border-color: var(--acc); background: var(--acc-a); color: var(--gff); }
 </style>
 </head>
 <body>
@@ -164,6 +168,7 @@
   <div class="cat" data-s="passwords"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg>Пароли</div>
   <div class="cat" data-s="import"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h12M12 7l5 5-5 5M20 4v16"/></svg>Перенос данных</div>
   <div class="cat" data-s="extensions"><svg class="i" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg>Расширения</div>
+  <div class="cat" data-s="perf"><svg class="i" viewBox="0 0 24 24"><path d="M13 3L4 14h7l-1 7 9-11h-7z"/></svg>Производительность</div>
   <div class="cat" data-s="privacy"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>Конфиденциальность</div>
   <div class="cat" data-s="about"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>О браузере</div>
   <div class="ver">Vela 0.1.0</div>
@@ -301,6 +306,18 @@
     <div class="note">Vela читает данные прямо с этого компьютера и никуда их не отправляет. Если браузер защищает пароли от других программ, экспортируйте их из него в файл CSV и загрузите в разделе «Пароли».</div>
   </section>
 
+  <section id="perf">
+    <h1>Производительность</h1>
+    <div class="lead">Экономия памяти и ресурсов компьютера</div>
+    <h2>Выгрузка вкладок</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">Выгружать неактивные вкладки</div><div class="s">Вкладка, которую давно не открывали, освобождает память. При возврате она загрузится снова. Вкладки со звуком не выгружаются.</div></div></div>
+      <div class="opt"><div class="sleep-opts" id="sleepOpts">
+        <button data-m="0">Никогда</button><button data-m="5">Через 5 минут</button><button data-m="15">Через 15 минут</button><button data-m="30">Через 30 минут</button><button data-m="60">Через 1 час</button>
+      </div></div>
+    </div>
+  </section>
+
   <section id="privacy">
     <h1>Конфиденциальность</h1>
     <div class="lead">Данные хранятся только на этом компьютере</div>
@@ -374,6 +391,7 @@ function draw() {
   document.querySelectorAll('.sw[data-key]').forEach((el) => el.classList.toggle('on', !!s[el.dataset.key]));
   document.querySelectorAll('.mode[data-m]').forEach((el) => el.classList.toggle('on', el.dataset.m === s.bar));
   drawLook(s);
+  document.querySelectorAll('#sleepOpts button').forEach((b) => b.classList.toggle('on', +b.dataset.m === +s.tabSleep));
   drawLang(s);
   const n = Store.get('history', []).length;
   document.getElementById('histInfo').textContent = n ? `Сохранено страниц: ${n}` : 'История пуста';
@@ -565,6 +583,7 @@ listen('extensions-changed', loadExt);
 Store.onChange('extPinned', drawExt);
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 loadExt();
+document.getElementById('sleepOpts').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) save({ tabSleep: +b.dataset.m }); });
 let pwItems = [], pwShown = new Map();
 const EYE = '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A16.6 16.6 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';

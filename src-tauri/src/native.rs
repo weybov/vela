@@ -595,3 +595,21 @@ pub fn kill_with_app(child: &std::process::Child) {
         let _ = AssignProcessToJobObject(HANDLE(job as _), HANDLE(child.as_raw_handle() as _));
     }
 }
+
+pub fn playing_audio(view: &Webview, done: impl FnOnce(bool) + Send + 'static) {
+    let done = std::sync::Mutex::new(Some(done));
+    let res = view.with_webview(move |pv| unsafe {
+        let mut on = windows::core::BOOL::default();
+        let playing = pv
+            .controller()
+            .CoreWebView2()
+            .ok()
+            .and_then(|c| c.cast::<ICoreWebView2_8>().ok())
+            .map(|c8| c8.IsDocumentPlayingAudio(&mut on).is_ok() && on.as_bool())
+            .unwrap_or(false);
+        if let Some(f) = done.lock().unwrap().take() {
+            f(playing);
+        }
+    });
+    let _ = res;
+}

@@ -1,5 +1,15 @@
 (() => {
   const EN = {
+    'Производительность': 'Performance',
+    'Экономия памяти и ресурсов компьютера': 'Save memory and computer resources',
+    'Выгрузка вкладок': 'Tab unloading',
+    'Выгружать неактивные вкладки': 'Unload inactive tabs',
+    'Вкладка, которую давно не открывали, освобождает память. При возврате она загрузится снова. Вкладки со звуком не выгружаются.': 'A tab you have not opened for a while frees its memory. It reloads when you come back. Tabs playing sound are never unloaded.',
+    'Никогда': 'Never',
+    'Через 5 минут': 'After 5 minutes',
+    'Через 15 минут': 'After 15 minutes',
+    'Через 30 минут': 'After 30 minutes',
+    'Через 1 час': 'After 1 hour',
     'Пароли': 'Passwords',
     'Перенос данных': 'Import data',
     'Пароли зашифрованы средствами Windows и хранятся только на этом компьютере': 'Passwords are encrypted by Windows and stored only on this computer',

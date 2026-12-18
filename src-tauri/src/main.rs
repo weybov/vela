@@ -54,6 +54,9 @@ struct Tabs {
     tr_sel: bool,
     tr_ui: String,
     bg: tauri::window::Color,
+    asleep: HashMap<u32, String>,
+    hidden_at: HashMap<u32, std::time::Instant>,
+    sleep_mins: u64,
 }
 
 impl Default for Tabs {
@@ -73,6 +76,9 @@ impl Default for Tabs {
             tr_sel: true,
             tr_ui: "ru".into(),
             bg: BG,
+            asleep: HashMap::new(),
+            hidden_at: HashMap::new(),
+            sleep_mins: 15,
         }
     }
 }
@@ -214,6 +220,8 @@ fn layout(app: &AppHandle) {
     if let Some(w) = app.get_webview(WELCOME) {
         let _ = w.set_position(PhysicalPosition::new(0, 0));
         let _ = w.set_size(size);
+        #[cfg(windows)]
+        native::raise(&w, 0, 0, 0);
     }
     let (pos, sz) = content_rect(app, &win);
     if let Some(view) = active.and_then(|id| app.get_webview(&label(id))) {
@@ -257,6 +265,12 @@ fn create_tab(app: &AppHandle, url: Option<Url>) -> tauri::Result<u32> {
         t.next += 1;
         t.next
     };
+    build_tab(app, id, url)?;
+    state(app).order.push(id);
+    Ok(id)
+}
+
+fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
     let win = main_window(app);
     let target = match url {
         Some(u) => WebviewUrl::External(u),
@@ -315,8 +329,7 @@ fn create_tab(app: &AppHandle, url: Option<Url>) -> tauri::Result<u32> {
     view.hide()?;
     #[cfg(windows)]
     native::install_tab_hooks(&view, app.clone(), id);
-    state(app).order.push(id);
-    Ok(id)
+    Ok(())
 }
 
 fn activate_tab(app: &AppHandle, id: u32) {
@@ -325,8 +338,19 @@ fn activate_tab(app: &AppHandle, id: u32) {
         if !t.order.contains(&id) {
             return;
         }
+        t.hidden_at.remove(&id);
+        if let Some(p) = t.active.filter(|p| *p != id) {
+            t.hidden_at.insert(p, std::time::Instant::now());
+        }
         t.active.replace(id)
     };
+    let woke = state(app).asleep.remove(&id);
+    if let Some(u) = woke {
+        let target = Url::parse(&u).ok().filter(|x| x.scheme() == "https" || x.scheme() == "http");
+        if build_tab(app, id, target).is_ok() {
+            let _ = app.emit_to(UI, "tab-sleep", serde_json::json!({ "id": id, "on": false }));
+        }
+    }
     if let Some(prev) = prev.filter(|p| *p != id) {
         snapshot(app, prev);
     }
@@ -348,6 +372,9 @@ fn activate_tab(app: &AppHandle, id: u32) {
     }
     layout(app);
     let _ = app.emit_to(UI, "tab-activated", id);
+    if app.get_webview(WELCOME).is_some() {
+        set_chrome_visible(app, false);
+    }
 }
 
 #[tauri::command]
@@ -371,6 +398,8 @@ async fn close_tab(app: AppHandle, id: u32) {
         t.order.remove(pos);
         t.devtools.remove(&id);
         t.thumbs.remove(&id);
+        t.asleep.remove(&id);
+        t.hidden_at.remove(&id);
         let next = if t.active == Some(id) {
             t.order.get(pos).or(t.order.last()).copied()
         } else {
@@ -389,6 +418,14 @@ async fn close_tab(app: AppHandle, id: u32) {
 
 #[tauri::command]
 async fn navigate(app: AppHandle, id: u32, input: String) {
+    {
+        let mut t = state(&app);
+        if t.asleep.contains_key(&id) {
+            let u = resolve(&app, &input).to_string();
+            t.asleep.insert(id, u);
+            return;
+        }
+    }
     if let Some(view) = app.get_webview(&label(id)) {
         let _ = view.navigate(resolve(&app, &input));
         let _ = view.set_focus();
@@ -1252,6 +1289,81 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
 const WELCOME: &str = "welcome";
 
 #[tauri::command]
+async fn set_tab_sleep(app: AppHandle, mins: u64) {
+    state(&app).sleep_mins = mins;
+}
+
+fn sleep_idle_tabs(app: &AppHandle) {
+    let (mins, list) = {
+        let t = state(app);
+        let list: Vec<u32> = t
+            .order
+            .iter()
+            .copied()
+            .filter(|id| Some(*id) != t.active && !t.asleep.contains_key(id) && !t.devtools.contains_key(id))
+            .filter(|id| t.hidden_at.get(id).is_some_and(|h| h.elapsed() >= Duration::from_secs(t.sleep_mins * 60)))
+            .collect();
+        (t.sleep_mins, list)
+    };
+    if mins == 0 {
+        return;
+    }
+    for id in list {
+        let Some(view) = app.get_webview(&label(id)) else { continue };
+        let Ok(url) = view.url() else { continue };
+        if url.scheme() != "https" && url.scheme() != "http" || url.host_str().is_some_and(|h| h.ends_with("tauri.localhost")) {
+            continue;
+        }
+        let app = app.clone();
+        #[cfg(windows)]
+        native::playing_audio(&view.clone(), move |playing| {
+            if playing {
+                return;
+            }
+            {
+                let mut t = state(&app);
+                if t.active == Some(id) || !t.order.contains(&id) {
+                    return;
+                }
+                t.asleep.insert(id, url.to_string());
+                t.hidden_at.remove(&id);
+            }
+            let v = view.clone();
+            let _ = app.run_on_main_thread(move || { let _ = v.close(); });
+            let _ = app.emit_to(UI, "tab-sleep", serde_json::json!({ "id": id, "on": true }));
+        });
+    }
+}
+
+#[tauri::command]
+async fn reorder_tabs(app: AppHandle, ids: Vec<u32>) {
+    let mut t = state(&app);
+    if ids.len() == t.order.len() && ids.iter().all(|i| t.order.contains(i)) {
+        t.order = ids;
+    }
+}
+
+fn set_chrome_visible(app: &AppHandle, on: bool) {
+    let active = state(app).active;
+    let mut views: Vec<tauri::Webview> = [UI, OVERLAY].iter().filter_map(|l| app.get_webview(l)).collect();
+    if let Some(v) = active.and_then(|id| app.get_webview(&label(id))) {
+        views.push(v);
+    }
+    for v in views {
+        if on {
+            if v.label() != OVERLAY {
+                let _ = v.show();
+            }
+        } else {
+            let _ = v.hide();
+        }
+    }
+    if on {
+        layout(app);
+    }
+}
+
+#[tauri::command]
 async fn welcome_show(app: AppHandle) -> Result<(), String> {
     if app.get_webview(WELCOME).is_some() {
         return Ok(());
@@ -1267,6 +1379,7 @@ async fn welcome_show(app: AppHandle) -> Result<(), String> {
         .devtools(cfg!(debug_assertions));
     let wv = win.add_child(view, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))
         .map_err(|e| e.to_string())?;
+    set_chrome_visible(&app, false);
     #[cfg(windows)]
     native::raise(&wv, 0, 0, 0);
     let _ = wv.set_focus();
@@ -1274,10 +1387,20 @@ async fn welcome_show(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn welcome_raise(app: AppHandle) {
+    #[cfg(windows)]
+    if let Some(w) = app.get_webview(WELCOME) {
+        native::raise(&w, 0, 0, 0);
+        let _ = w.set_focus();
+    }
+}
+
+#[tauri::command]
 async fn welcome_close(app: AppHandle) {
     if let Some(w) = app.get_webview(WELCOME) {
         let _ = w.close();
     }
+    set_chrome_visible(&app, true);
     if let Some(ui) = app.get_webview(UI) {
         let _ = ui.set_focus();
     }
@@ -1306,7 +1429,7 @@ fn main() {
             vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
             app_version, update_check, update_install,
             pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
-            import_scan, import_run, welcome_show, welcome_close
+            import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep
         ])
         .setup(|app| {
             let win = tauri::window::WindowBuilder::new(app, "main")
@@ -1336,6 +1459,14 @@ fn main() {
             let ov = win.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
             ov.hide()?;
 
+            let sleeper = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    sleep(60_000).await;
+                    let a = sleeper.clone();
+                    let _ = sleeper.run_on_main_thread(move || sleep_idle_tabs(&a));
+                }
+            });
             let handle = app.handle().clone();
             win.on_window_event(move |e| {
                 if matches!(e, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {

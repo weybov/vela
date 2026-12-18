@@ -155,6 +155,9 @@
 <script>
 const { invoke } = window.__TAURI__.core;
 const win = window.__TAURI__.window.getCurrentWindow();
+invoke('welcome_raise');
+setTimeout(() => invoke('welcome_raise'), 400);
+setTimeout(() => invoke('welcome_raise'), 1500);
 document.getElementById('wMin').onclick = () => win.minimize();
 document.getElementById('wClose').onclick = () => win.close();
 
