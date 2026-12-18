@@ -90,6 +90,50 @@
   .mi .pin.on svg { fill: currentColor; }
   .fm .nt { font-size: 13px; color: var(--gaa); line-height: 1.5; white-space: pre-wrap; }
   .fm .btns { display: flex; gap: 8px; margin-top: 4px; }
+  .vpn { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .vpn-hero { width: 56px; height: 56px; border-radius: 16px; margin: 6px auto 2px; display: grid; place-items: center; background: var(--acc-a); color: var(--acc); }
+  .vpn-hero svg { width: 28px; height: 28px; }
+  .vpn-h { text-align: center; font-size: 16px; font-weight: 600; }
+  .vpn-t { text-align: center; font-size: 12.5px; color: var(--g88); line-height: 1.5; padding: 0 6px; }
+  .vpn-wide { width: 100%; justify-content: center; gap: 8px; display: flex; align-items: center; margin-top: 4px; background: var(--acc); border-color: var(--acc); color: #fff; }
+  .vpn-wide:hover { background: var(--acc-h); }
+  .vpn-or { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--g66); }
+  .vpn-or::before, .vpn-or::after { content: ""; flex: 1; height: 1px; background: var(--g2a); }
+  .vpn-add { display: flex; gap: 8px; }
+  .vpn-add input { flex: 1; min-width: 0; height: 36px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g11); color: var(--gff); padding: 0 11px; outline: 0; font: inherit; font-size: 13px; }
+  .vpn-add input:focus { border-color: var(--acc); }
+  .vpn-err { font-size: 12px; color: #ff8a80; background: #ff8a8014; border-radius: 9px; padding: 8px 10px; line-height: 1.45; }
+  .vpn-ok { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--acc); background: var(--acc-a); border-radius: 9px; padding: 8px 10px; animation: in .25s ease-out; }
+  .vpn-top { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .vpn-top > svg { color: var(--acc); }
+  .vpn-top span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vpn-top .hb.armed { color: #ff8a80; background: #ff8a8020; }
+  .vpn-main { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 6px; }
+  .vpn-pow { width: 78px; height: 78px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--g24); color: var(--gaa); cursor: default; transition: background-color .25s, color .25s, transform .12s, box-shadow .3s; }
+  .vpn-pow svg { width: 30px; height: 30px; stroke-width: 2.2; }
+  .vpn-pow:hover { background: var(--g2c); color: var(--gff); }
+  .vpn-pow:active { transform: scale(.95); }
+  .vpn-main.on .vpn-pow { background: var(--acc); color: #fff; box-shadow: 0 0 0 8px var(--acc-a), 0 8px 24px var(--acc-a); }
+  .vpn-main.connecting .vpn-pow { color: var(--acc); animation: vpnpulse 1.2s ease-in-out infinite; }
+  @keyframes vpnpulse { 0%,100% { box-shadow: 0 0 0 0 var(--acc-a); } 50% { box-shadow: 0 0 0 12px var(--acc-a); } }
+  .vpn-st { font-size: 14px; font-weight: 600; margin-top: 6px; }
+  .vpn-main.on .vpn-st { color: var(--acc); }
+  .vpn-sv { font-size: 12.5px; color: var(--g88); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vpn-sub { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--g88); padding: 0 2px; }
+  .vpn-days { color: var(--gdd); font-weight: 600; }
+  .vpn-days.warn { color: #f5a623; }
+  .vpn-bar { height: 4px; border-radius: 2px; background: var(--g2a); overflow: hidden; margin-top: -4px; }
+  .vpn-bar i { display: block; height: 100%; background: var(--acc); }
+  .vpn-list { max-height: 250px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; scrollbar-color: var(--g33) transparent; }
+  .vs { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 9px; font-size: 13px; color: var(--gcc); cursor: default; }
+  .vs:hover { background: var(--g24); color: var(--gff); }
+  .vs.on { background: var(--g22); color: var(--gff); box-shadow: inset 2px 0 0 var(--acc); }
+  .vs-n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs-p { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .vs-p.good { color: #4cd585; } .vs-p.mid { color: #f5c04a; } .vs-p.bad { color: #ff8a80; }
+  .vs-c { width: 8px; } .vs-c i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px var(--acc-a); }
+  .vpn-tg { display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; border-radius: 9px; border: 1px solid var(--g2c); background: none; color: var(--gbb); font: inherit; font-size: 12.5px; cursor: default; }
+  .vpn-tg:hover { background: var(--g22); color: var(--gff); }
 </style>
 </head>
 <body>
@@ -120,6 +164,7 @@ const ICONS = {
   open: '<path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
   retry: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
 };
@@ -143,6 +188,7 @@ listen('ov', ({ payload: p }) => {
   else if (p.kind === 'bm-edit') renderBmEdit(p);
   else if (p.kind === 'folder-edit') renderFolderEdit(p);
   else if (p.kind === 'notice') renderNotice(p);
+  else if (p.kind === 'vpn') openVpn();
   if (fresh) animate(p.kind === 'downloads');
 });
 
@@ -370,8 +416,159 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === 'Escape') { e.preventDefault(); reply(dialog?.kind === 'alert'); }
   } else if (e.key === 'Escape') hide();
 });
+const VPN_BOT = 'https://t.me/wawevpn_bot';
+let vpnState = { state: 'off' }, vpnPings = {}, vpnBusy = false, vpnErr = '', vpnFlash = '';
+const vpnData = () => Store.get('vpn', {});
+const vpnSave = (d) => Store.set('vpn', d);
+function daysLeft(exp) { return exp ? Math.ceil((exp * 1000 - Date.now()) / 86400000) : null; }
+function plural(n, a, b, c) { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c; }
+function pingClass(ms) { return ms == null ? 'bad' : ms < 150 ? 'good' : ms < 300 ? 'mid' : 'bad'; }
+
+async function vpnRefresh(force) {
+  const d = vpnData();
+  if (!d.url) return;
+  if (!force && d.updated && Date.now() - d.updated < 3600e3) return;
+  try {
+    const sub = await invoke('vpn_fetch', { url: d.url });
+    vpnSave({ ...vpnData(), sub, updated: Date.now() });
+    vpnErr = '';
+  } catch (e) { vpnErr = String(e); }
+  if (kind === 'vpn') renderVpn();
+}
+async function vpnPingAll() {
+  const sub = vpnData().sub;
+  if (!sub) return;
+  const res = await invoke('vpn_ping', { targets: sub.servers.map((s) => [s.host, s.port]) });
+  vpnPings = {};
+  sub.servers.forEach((s, i) => { vpnPings[s.uri] = res[i]; });
+  if (kind === 'vpn') renderVpn();
+}
+async function vpnConnect(server) {
+  if (!server || vpnBusy) return;
+  vpnBusy = true; vpnErr = '';
+  vpnSave({ ...vpnData(), selected: server.uri });
+  vpnState = { state: 'connecting', name: server.name };
+  renderVpn();
+  try {
+    const ms = await invoke('vpn_connect', { uri: server.uri, name: server.name });
+    vpnState = { state: 'on', name: server.name, ms };
+    vpnFlash = 'Соединение успешно установлено';
+    setTimeout(() => { vpnFlash = ''; if (kind === 'vpn') renderVpn(); }, 3500);
+  } catch (e) {
+    vpnState = { state: 'off' };
+    vpnErr = String(e);
+  }
+  vpnBusy = false;
+  if (kind === 'vpn') renderVpn();
+}
+async function vpnToggle() {
+  if (vpnState.state === 'on') {
+    await invoke('vpn_disconnect');
+    vpnState = { state: 'off' };
+    renderVpn();
+    return;
+  }
+  const d = vpnData();
+  const list = d.sub?.servers || [];
+  let s = list.find((x) => x.uri === d.selected);
+  if (!s) s = list.slice().sort((a, b) => (vpnPings[a.uri] ?? 1e9) - (vpnPings[b.uri] ?? 1e9))[0];
+  vpnConnect(s);
+}
+listen('vpn-state', ({ payload: p }) => {
+  if (vpnBusy && p.state !== 'connecting') return;
+  vpnState = p;
+  if (kind === 'vpn') renderVpn();
+});
+
+const SHIELD = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>';
+const POWER = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>';
+
+function renderVpn() {
+  const d = vpnData();
+  if (!d.url || !d.sub) {
+    root.innerHTML = `<div class="vpn"><div class="vpn-hero">${SHIELD}</div>
+      <div class="vpn-h">VPN для браузера</div>
+      <div class="vpn-t">Работает только в Vela — остальные программы на компьютере не затрагивает.</div>
+      <button class="btn pri vpn-wide" id="vBot">${icon('open', 15)}Получить подписку в Telegram</button>
+      <div class="vpn-or"><span>затем вставьте ссылку</span></div>
+      <form id="vForm" class="vpn-add"><input id="vUrl" placeholder="https://… ссылка подписки" spellcheck="false" autocomplete="off">
+      <button class="btn" ${vpnBusy ? 'disabled' : ''}>${vpnBusy ? 'Загрузка…' : 'Добавить'}</button></form>
+      ${vpnErr ? `<div class="vpn-err">${escHtml(vpnErr)}</div>` : ''}</div>`;
+    root.querySelector('#vBot').onclick = () => { act('open-url', VPN_BOT); hide(); };
+    root.querySelector('#vForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const url = root.querySelector('#vUrl').value.trim();
+      if (!url || vpnBusy) return;
+      vpnBusy = true; vpnErr = ''; renderVpn();
+      try {
+        const sub = await invoke('vpn_fetch', { url });
+        vpnSave({ url, sub, updated: Date.now() });
+      } catch (err) { vpnErr = String(err); }
+      vpnBusy = false;
+      renderVpn();
+      if (vpnData().sub) vpnPingAll();
+    };
+    fit();
+    setTimeout(() => root.querySelector('#vUrl')?.focus(), 30);
+    return;
+  }
+  const sub = d.sub, st = vpnState.state;
+  const days = daysLeft(sub.expire);
+  const daysTxt = days == null ? 'Бессрочная подписка' : days <= 0 ? 'Подписка закончилась' : `Осталось ${days} ${plural(days, 'день', 'дня', 'дней')}`;
+  const used = sub.upload + sub.download;
+  const traffic = sub.total ? `${fmtBytes(used)} из ${fmtBytes(sub.total)}` : `${fmtBytes(used)} · без лимита`;
+  const statusTxt = st === 'on' ? `Подключено${vpnState.ms ? ` · ${vpnState.ms} мс` : ''}` : st === 'connecting' ? 'Подключение…' : 'Не подключено';
+  const rows = sub.servers.map((s, i) => {
+    const ms = vpnPings[s.uri];
+    const cur = s.uri === d.selected;
+    return `<div class="vs${cur ? ' on' : ''}" data-i="${i}"><span class="vs-n">${escHtml(s.name)}</span>` +
+      `<span class="vs-p ${pingClass(ms)}">${s.uri in vpnPings ? (ms == null ? 'нет связи' : ms + ' мс') : '…'}</span>` +
+      `<span class="vs-c">${cur && st === 'on' ? '<i></i>' : ''}</span></div>`;
+  }).join('');
+  root.innerHTML = `<div class="vpn">
+    <div class="vpn-top">${SHIELD}<span>${escHtml(sub.title || 'Vela VPN')}</span>
+      <button class="hb" id="vRef" title="Обновить подписку и пинг">${icon('refresh', 15)}</button>
+      <button class="hb" id="vDel" title="Удалить подписку">${icon('trash', 15)}</button></div>
+    <div class="vpn-main ${st}">
+      <button class="vpn-pow" id="vPow" ${st === 'connecting' ? 'disabled' : ''}>${POWER}</button>
+      <div class="vpn-st">${statusTxt}</div>
+      <div class="vpn-sv">${escHtml(vpnState.name || sub.servers.find((x) => x.uri === d.selected)?.name || 'Выберите сервер')}</div>
+    </div>
+    ${vpnFlash ? `<div class="vpn-ok">${icon('check', 15)}${escHtml(vpnFlash)}</div>` : ''}
+    ${vpnErr ? `<div class="vpn-err">${escHtml(vpnErr)}</div>` : ''}
+    <div class="vpn-sub"><span class="vpn-days${days != null && days <= 3 ? ' warn' : ''}">${daysTxt}</span><span>${traffic}</span></div>
+    ${sub.total ? `<div class="vpn-bar"><i style="width:${Math.min(100, used / sub.total * 100)}%"></i></div>` : ''}
+    <div class="vpn-list">${rows}</div>
+    <button class="vpn-tg" id="vBot">${icon('open', 14)}${days != null && days <= 3 ? 'Продлить подписку в Telegram' : 'Подписка в Telegram'}</button>
+  </div>`;
+  root.querySelector('#vPow').onclick = vpnToggle;
+  root.querySelector('#vRef').onclick = async () => { await vpnRefresh(true); vpnPingAll(); };
+  let armed = false;
+  root.querySelector('#vDel').onclick = async (e) => {
+    if (!armed) { armed = true; e.currentTarget.classList.add('armed'); e.currentTarget.title = 'Нажмите ещё раз, чтобы удалить'; return; }
+    await invoke('vpn_disconnect');
+    vpnState = { state: 'off' };
+    vpnSave({});
+    renderVpn();
+  };
+  root.querySelector('#vBot').onclick = () => { act('open-url', VPN_BOT); hide(); };
+  root.querySelector('.vpn-list').onclick = (e) => {
+    const row = e.target.closest('.vs');
+    if (!row) return;
+    const s = sub.servers[+row.dataset.i];
+    if (st === 'on' || st === 'connecting') vpnConnect(s);
+    else { vpnSave({ ...vpnData(), selected: s.uri }); renderVpn(); }
+  };
+  fit();
+}
+async function openVpn() {
+  try { if (await invoke('vpn_status')) { if (vpnState.state !== 'on') vpnState = { state: 'on', name: vpnState.name }; } else if (!vpnBusy) vpnState = { state: 'off' }; } catch {}
+  renderVpn();
+  vpnRefresh(false).then(vpnPingAll);
+}
+
 window.addEventListener('blur', () => {
-  if (kind === 'menu' || kind === 'downloads' || kind === 'notice') hide();
+  if (kind === 'menu' || kind === 'downloads' || kind === 'notice' || kind === 'vpn') hide();
 });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .msg')) e.preventDefault(); });
 </script>

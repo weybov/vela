@@ -565,3 +565,28 @@ pub fn eval(view: &Webview, script: String, done: impl FnOnce(String) + Send + '
         let _ = core.ExecuteScript(&windows_core::HSTRING::from(script), &h);
     });
 }
+
+static JOB: AtomicIsize = AtomicIsize::new(0);
+
+pub fn kill_with_app(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::*;
+    unsafe {
+        let mut job = JOB.load(Ordering::Relaxed);
+        if job == 0 {
+            let Ok(h) = CreateJobObjectW(None, windows_core::PCWSTR::null()) else { return };
+            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let _ = SetInformationJobObject(
+                h,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const core::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            job = h.0 as isize;
+            JOB.store(job, Ordering::Relaxed);
+        }
+        let _ = AssignProcessToJobObject(HANDLE(job as _), HANDLE(child.as_raw_handle() as _));
+    }
+}

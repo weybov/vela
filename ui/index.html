@@ -78,6 +78,16 @@
   #tr:hover { background: var(--g1f); color: var(--gff); }
   #tr.on { color: var(--acc); }
   #tr[hidden] { display: none; }
+  #vpn { position: relative; }
+  #vpn .ck { opacity: 0; transition: opacity .2s; }
+  #vpn.on { color: var(--acc); }
+  #vpn.on svg { fill: var(--acc-a); }
+  #vpn.on .ck { opacity: 1; }
+  #vpn.connecting { color: var(--acc); animation: vpnblink 1s ease-in-out infinite; }
+  @keyframes vpnblink { 50% { opacity: .35; } }
+  #vpn.on::after { content: ""; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--g1a); animation: dl-in .3s ease-out; }
+  #menu { position: relative; }
+  #menu.upd::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--g1a); animation: dl-in .3s ease-out; }
   #pins { display: flex; gap: 2px; }
   #pins .ico img { width: 18px; height: 18px; border-radius: 4px; object-fit: contain; }
   #pins .ico { animation: dl-in .3s cubic-bezier(.2,.8,.2,1.35); }
@@ -157,6 +167,7 @@
     <button type="button" id="install" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Установить в Vela</span></button>
     <button type="button" id="star" title="Добавить в закладки (Ctrl+D)" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button>
   </form>
+  <button class="ico" id="vpn" title="VPN"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path class="ck" d="M8.5 12l2.5 2.5 4.5-5"/></svg></button>
   <div id="pins"></div>
   <button class="ico" id="ext" title="Расширения" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg></button>
   <button class="ico" id="menu" title="Настройки и меню"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -645,6 +656,7 @@ function mainMenu() {
     { id: 'ext-manage', label: 'Расширения', icon: 'puzzle' },
     { id: 'devtools', label: 'Инструменты разработчика', key: 'F12', icon: 'code' },
     { id: 'settings', label: 'Настройки', icon: 'gear' },
+    ...(updInfo ? [{ sep: true }, { id: 'update-install', label: `Обновить Vela до ${updInfo.version}`, icon: 'refresh' }] : []),
   ]);
 }
 
@@ -654,6 +666,61 @@ function syncThemeBg() {
 }
 window.addEventListener('vela-theme', syncThemeBg);
 syncThemeBg();
+
+function openVpnPanel() {
+  const r = $('vpn').getBoundingClientRect();
+  overlay('vpn', {}, { x: r.right - 360, y: r.bottom + 8, w: 360, h: 420, focus: true });
+}
+$('vpn').addEventListener('click', openVpnPanel);
+function setVpnButton(st) {
+  $('vpn').classList.toggle('on', st === 'on');
+  $('vpn').classList.toggle('connecting', st === 'connecting');
+  $('vpn').title = st === 'on' ? 'VPN подключён' : st === 'connecting' ? 'VPN: подключение…' : 'VPN';
+}
+listen('vpn-state', ({ payload: p }) => {
+  setVpnButton(p.state);
+  if (ovKind === 'vpn') return;
+  const r = $('vpn').getBoundingClientRect();
+  const box = { x: r.right - 320, y: r.bottom + 8, w: 320, h: 150, focus: false };
+  if (p.state === 'on') overlay('notice', { title: 'VPN подключён', text: `Соединение успешно установлено${p.name ? ' · ' + p.name : ''}`, ok: 'Готово', good: true }, box);
+  else if (p.error) overlay('notice', { title: 'VPN не подключился', text: p.error, ok: 'Понятно' }, box);
+});
+invoke('vpn_status').then((on) => setVpnButton(on ? 'on' : 'off'));
+
+let updInfo = null, updBusy = false;
+function updBox() {
+  const r = $('menu').getBoundingClientRect();
+  return { x: r.right - 340, y: r.bottom + 8, w: 340, h: 170, focus: true };
+}
+function updNotice() {
+  overlay('notice', { img: 'logo.svg', title: `Доступна Vela ${updInfo.version}`, text: `Сейчас установлена ${updInfo.current}. Обновление скачается и установится, браузер перезапустится сам.`,
+    ok: 'Позже', alt: { label: 'Обновить', action: 'update-install' }, good: true }, updBox());
+}
+async function checkUpdates(manual) {
+  try {
+    updInfo = await invoke('update_check');
+  } catch { updInfo = null; }
+  $('menu').classList.toggle('upd', !!updInfo);
+  if (updInfo) updNotice();
+}
+async function installUpdate() {
+  if (updBusy) return;
+  updBusy = true;
+  overlay('notice', { img: 'logo.svg', title: 'Обновление Vela', text: 'Загрузка обновления…', ok: 'Скрыть' }, updBox());
+  try { await invoke('update_install'); } catch (e) {
+    updBusy = false;
+    overlay('notice', { title: 'Не удалось обновить', text: String(e), ok: 'Понятно' }, updBox());
+  }
+}
+listen('update-progress', ({ payload: p }) => {
+  if (ovKind !== 'notice' || !p.total) return;
+  const pct = Math.floor(p.got / p.total * 100);
+  overlay('notice', { img: 'logo.svg', title: 'Обновление Vela', text: `Загрузка обновления… ${pct}%`, ok: 'Скрыть' }, updBox());
+});
+listen('update-ready', () => {
+  overlay('notice', { img: 'logo.svg', title: 'Обновление Vela', text: 'Устанавливаем обновление, Vela перезапустится…', ok: 'Скрыть' }, updBox());
+});
+if (settings().autoUpdate !== false) setTimeout(() => checkUpdates(false), 6000);
 
 const canTr = () => { const t = tabs.get(active); return !!t && /^https?:/.test(t.url || '') && !isApp(t.url); };
 function updateTr() {
@@ -861,6 +928,7 @@ listen('ov-action', ({ payload: a }) => {
     case 'tr-settings': openPage('settings', 'translate'); break;
     case 'ext-manage': openPage('extensions'); break;
     case 'open-url': openUrl(a.data, true); break;
+    case 'update-install': installUpdate(); break;
     case 'bookmark': toggleBookmark(); break;
     case 'bookmarks-bar': toggleBar(); break;
     case 'devtools': if (active != null) invoke('toggle_devtools', { id: active }); break;

@@ -19,6 +19,7 @@ const SETTINGS_DEFAULT = {
   search: 'yandex', bar: 'all', suggest: true,
   trLang: 'ru', trSel: true,
   theme: 'dark', accent: '#2bb36a',
+  autoUpdate: true,
   lang: 'auto',
 };
 function settings() {

@@ -1,6 +1,6 @@
 [package]
 name = "vela"
-version = "0.1.0"
+version = "1.0.0"
 description = "Vela Browser"
 edition = "2021"
 
@@ -13,6 +13,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.10"
 tauri = { version = "2.13.1", features = ["unstable", "devtools"] }
+tauri-plugin-updater = "2"
 ureq = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
@@ -25,5 +26,5 @@ strip = true
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory", "Win32_Graphics_Gdi"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory", "Win32_Graphics_Gdi", "Win32_System_JobObjects", "Win32_Security"] }
 windows-core = "0.62"

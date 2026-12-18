@@ -16,6 +16,7 @@ use tauri::{
 mod native;
 #[cfg(windows)]
 mod ext;
+mod vpn;
 
 const UI: &str = "ui";
 const OVERLAY: &str = "overlay";
@@ -258,7 +259,7 @@ fn create_tab(app: &AppHandle, url: Option<Url>) -> tauri::Result<u32> {
     let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
     let builder = WebviewBuilder::new(label(id), target)
         .initialization_script(tr)
-        .additional_browser_args(BROWSER_ARGS)
+        .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(state(app).bg)
         .devtools(true)
@@ -841,7 +842,7 @@ async fn ext_popup(app: AppHandle, id: String, page: String, x: f64, y: f64) -> 
     }
     let a2 = app.clone();
     let builder = WebviewBuilder::new(EXT_POPUP, WebviewUrl::External(url))
-        .additional_browser_args(BROWSER_ARGS)
+        .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(tauri::window::Color(28, 28, 28, 255))
         .on_page_load(move |wv, p| {
@@ -1019,15 +1020,120 @@ pub(crate) fn on_favicon(app: &AppHandle, id: u32, uri: String) {
     emit(app, TabInfo { id, favicon: Some(uri), ..Default::default() });
 }
 
+#[tauri::command]
+async fn vpn_fetch(url: String) -> Result<vpn::Subscription, String> {
+    tauri::async_runtime::spawn_blocking(move || vpn::fetch(&url)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn vpn_ping(targets: Vec<(String, u16)>) -> Vec<Option<u32>> {
+    tauri::async_runtime::spawn_blocking(move || vpn::ping(targets)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn vpn_connect(app: AppHandle, uri: String, name: String) -> Result<u32, String> {
+    let _ = app.emit("vpn-state", serde_json::json!({ "state": "connecting", "name": name }));
+    let dir = app.path().app_local_data_dir().unwrap_or_default().join("vpn");
+    let res = tauri::async_runtime::spawn_blocking(move || vpn::connect(&uri, &dir))
+        .await
+        .map_err(|e| e.to_string())?;
+    match &res {
+        Ok(ms) => { let _ = app.emit("vpn-state", serde_json::json!({ "state": "on", "name": name, "ms": ms })); }
+        Err(e) => { let _ = app.emit("vpn-state", serde_json::json!({ "state": "off", "error": e })); }
+    }
+    res
+}
+
+#[tauri::command]
+async fn vpn_disconnect(app: AppHandle) {
+    tauri::async_runtime::spawn_blocking(vpn::stop).await.ok();
+    let _ = app.emit("vpn-state", serde_json::json!({ "state": "off" }));
+}
+
+#[tauri::command]
+async fn vpn_status() -> bool {
+    if vpn::is_on() && !vpn::core_alive() {
+        vpn::stop();
+    }
+    vpn::is_on()
+}
+
+static PENDING_UPDATE: Mutex<Option<tauri_plugin_updater::Update>> = Mutex::new(None);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    version: String,
+    current: String,
+    notes: String,
+}
+
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|_| "Не удалось проверить обновления".to_string())?;
+    let info = update.as_ref().map(|u| UpdateInfo {
+        version: u.version.clone(),
+        current: u.current_version.clone(),
+        notes: u.body.clone().unwrap_or_default(),
+    });
+    *PENDING_UPDATE.lock().unwrap() = update;
+    Ok(info)
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    let update = PENDING_UPDATE.lock().unwrap().take().ok_or("Обновление не найдено")?;
+    let a1 = app.clone();
+    let mut got: usize = 0;
+    let bytes = update
+        .download(
+            move |chunk, total| {
+                got += chunk;
+                let _ = a1.emit("update-progress", serde_json::json!({ "got": got, "total": total }));
+            },
+            || {},
+        )
+        .await
+        .map_err(|_| "Не удалось скачать обновление".to_string())?;
+    let _ = app.emit("update-ready", ());
+    vpn::stop();
+    update.install(bytes).map_err(|e| format!("Не удалось установить обновление: {e}"))?;
+    app.restart();
+}
+
+fn browser_args() -> &'static str {
+    static ARGS: OnceLock<String> = OnceLock::new();
+    ARGS.get_or_init(|| {
+        format!(
+            "{BROWSER_ARGS} --proxy-server=http://127.0.0.1:{} --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            vpn::start_proxy()
+        )
+    })
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State(Mutex::new(Tabs::default())))
         .invoke_handler(tauri::generate_handler![
             new_tab, activate, close_tab, navigate, go_home, history, set_top, set_search,
             ui_extra, overlay_show, overlay_fit, overlay_hide, tab_preview, dialog_reply,
             download_action, clear_browsing_data, suggest, toggle_devtools,
             ext_install, ext_list, ext_toggle, ext_uninstall, ext_popup, ext_popup_hide,
-            set_translate, translate_page, set_theme_bg
+            set_translate, translate_page, set_theme_bg,
+            vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
+            app_version, update_check, update_install
         ])
         .setup(|app| {
             let win = tauri::window::WindowBuilder::new(app, "main")
@@ -1042,7 +1148,7 @@ fn main() {
 
             let w = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
             let ui = WebviewBuilder::new(UI, WebviewUrl::App("index.html".into()))
-                .additional_browser_args(BROWSER_ARGS)
+                .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
                 .background_color(tauri::window::Color(11, 11, 11, 255))
                 .devtools(cfg!(debug_assertions));
@@ -1050,7 +1156,7 @@ fn main() {
             win.add_child(ui, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w.width, top))?;
 
             let overlay = WebviewBuilder::new(OVERLAY, WebviewUrl::App("overlay.html".into()))
-                .additional_browser_args(BROWSER_ARGS)
+                .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
                 .background_color(tauri::window::Color(28, 28, 28, 255))
                 .devtools(cfg!(debug_assertions));
@@ -1066,6 +1172,11 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("не удалось запустить Vela");
+        .build(tauri::generate_context!())
+        .expect("не удалось запустить Vela")
+        .run(|_, e| {
+            if let tauri::RunEvent::Exit = e {
+                vpn::stop();
+            }
+        });
 }

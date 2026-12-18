@@ -262,7 +262,12 @@
   <section id="about">
     <h1>О браузере</h1>
     <div class="lead">&nbsp;</div>
-    <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s">Версия 0.1.0 · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
+    <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s"><span id="ver">Версия …</span> · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
+    <h2>Обновления</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t" id="updT">Обновления</div><div class="s" id="updS">Vela проверяет обновления при запуске</div></div><button class="btn" id="updBtn">Проверить</button></div>
+      <div class="opt"><div class="body"><div class="t">Проверять обновления автоматически</div><div class="s">Сообщать о новой версии при запуске браузера</div></div><div class="sw" data-key="autoUpdate"></div></div>
+    </div>
   </section>
 
 </div></main>
@@ -507,6 +512,25 @@ listen('extensions-changed', loadExt);
 Store.onChange('extPinned', drawExt);
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 loadExt();
+
+invoke('app_version').then((v) => { document.getElementById('ver').textContent = 'Версия ' + v; });
+let updFound = null;
+document.getElementById('updBtn').addEventListener('click', async () => {
+  const b = document.getElementById('updBtn'), t = document.getElementById('updT'), s = document.getElementById('updS');
+  if (updFound) {
+    b.disabled = true; b.textContent = 'Загрузка…';
+    s.textContent = 'Vela перезапустится после установки';
+    try { await invoke('update_install'); } catch (e) { s.textContent = String(e); b.disabled = false; b.textContent = 'Повторить'; }
+    return;
+  }
+  b.disabled = true; b.textContent = 'Проверка…';
+  try {
+    const u = await invoke('update_check');
+    if (u) { updFound = u; t.textContent = 'Доступна версия ' + u.version; s.textContent = u.notes ? u.notes.split('\n')[0] : 'Новая версия Vela готова к установке'; b.textContent = 'Обновить'; b.classList.add('pri'); }
+    else { t.textContent = 'У вас последняя версия'; s.textContent = 'Обновлений нет'; b.textContent = 'Проверить'; }
+  } catch (e) { s.textContent = String(e); b.textContent = 'Проверить'; }
+  b.disabled = false;
+});
 
 draw();
 </script>
