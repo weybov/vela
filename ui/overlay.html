@@ -134,6 +134,17 @@
   .vs-c { width: 8px; } .vs-c i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px var(--acc-a); }
   .vpn-tg { display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; border-radius: 9px; border: 1px solid var(--g2c); background: none; color: var(--gbb); font: inherit; font-size: 12.5px; cursor: default; }
   .vpn-tg:hover { background: var(--g22); color: var(--gff); }
+  .pws .fh { display: flex; align-items: center; gap: 10px; }
+  .pws .fh > span:nth-child(2) { flex: 1; }
+  .pws-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--acc-a); color: var(--acc); }
+  .pws-site { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 2px 0 8px; }
+  .pws-site img { width: 18px; height: 18px; border-radius: 4px; }
+  .pws-f { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 9px; background: var(--g11); border: 1px solid var(--g26); font-size: 13px; margin-bottom: 6px; }
+  .pws-f span { width: 56px; color: var(--g77); font-size: 12px; }
+  .pws-f div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pws .btns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .pws .lnk { background: none; border: 0; color: var(--g88); font: inherit; font-size: 12px; padding: 6px 4px; cursor: default; }
+  .pws .lnk:hover { color: var(--gff); }
 </style>
 </head>
 <body>
@@ -189,6 +200,7 @@ listen('ov', ({ payload: p }) => {
   else if (p.kind === 'folder-edit') renderFolderEdit(p);
   else if (p.kind === 'notice') renderNotice(p);
   else if (p.kind === 'vpn') openVpn();
+  else if (p.kind === 'pw-save') renderPwSave(p);
   if (fresh) animate(p.kind === 'downloads');
 });
 
@@ -391,6 +403,22 @@ function renderFolderEdit(p) {
   };
   fit();
   setTimeout(() => { fT.focus(); fT.select(); }, 30);
+}
+
+function renderPwSave(p) {
+  root.innerHTML = `<div class="fm pws"><div class="fh"><span class="pws-ic"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></span>` +
+    `<span>${p.update ? 'Обновить пароль?' : 'Сохранить пароль?'}</span><button class="hb" id="pX" title="Закрыть">${icon('x', 15)}</button></div>` +
+    `<div class="pws-site"><img alt="" src="${favService(p.host, 64)}" onerror="this.style.visibility='hidden'"><b>${escHtml(p.host)}</b></div>` +
+    `<div class="pws-f"><span>Логин</span><div>${escHtml(p.username || '—')}</div></div>` +
+    `<div class="pws-f"><span>Пароль</span><div>••••••••••</div></div>` +
+    `<div class="btns"><button class="lnk" id="pNever">Никогда для этого сайта</button><span style="flex:1"></span>` +
+    `<button class="btn" id="pLater">Не сейчас</button><button class="btn pri" id="pSave">${p.update ? 'Обновить' : 'Сохранить'}</button></div></div>`;
+  const reply = (choice) => { invoke('pw_offer_reply', { token: p.token, choice }); hide(); };
+  root.querySelector('#pSave').onclick = () => reply('save');
+  root.querySelector('#pLater').onclick = () => reply('dismiss');
+  root.querySelector('#pX').onclick = () => reply('dismiss');
+  root.querySelector('#pNever').onclick = () => reply('never');
+  fit();
 }
 
 function renderNotice(p) {

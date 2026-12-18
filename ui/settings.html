@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="vela.css">
 <link rel="stylesheet" href="page.css">
 <script src="store.js"></script>
+<script src="import.js"></script>
 <style>
   body { display: flex; min-height: 100vh; }
   aside { width: 250px; flex: none; padding: 34px 14px; border-right: 1px solid var(--g1d); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; }
@@ -136,6 +137,21 @@
   .lnk.danger { color: #ff8a80; }
   .ex .sw { width: 38px; height: 22px; border-radius: 11px; margin-left: 6px; }
   .ex .sw::after { width: 16px; height: 16px; }
+  .pw-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .pw-q { flex: 1; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; background: var(--g14); border: 1px solid var(--g26); color: var(--g77); }
+  .pw-q:focus-within { border-color: var(--acc); }
+  .pw-q input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--gee); font: inherit; font-size: 13px; }
+  .pw-menu { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px; margin-bottom: 10px; border-radius: 12px; background: var(--g18); border: 1px solid var(--g24); animation: sec .18s ease-out; }
+  .pw-add { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 10px; margin-bottom: 10px; animation: sec .18s ease-out; }
+  .pw-add input { height: 36px; border-radius: 9px; border: 1px solid var(--g2c); background: var(--g11); color: var(--gee); padding: 0 11px; outline: 0; font: inherit; font-size: 13px; min-width: 0; }
+  .pw-add input:focus { border-color: var(--acc); }
+  .pw-btns { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+  .pw-row .fav { width: 22px; height: 22px; border-radius: 5px; }
+  .pw-row .pw { font-family: Consolas, monospace; font-size: 12.5px; color: var(--g99); width: 150px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .5px; }
+  .pw-row .pw.shown { color: var(--gee); letter-spacing: 0; }
+  .pw-row .hb.armed { color: #ff8a80; background: #ff8a8020; }
+  .pw-empty { padding: 26px 16px; text-align: center; color: var(--g77); font-size: 13px; line-height: 1.6; }
+  .pw-count { font-size: 12px; color: var(--g66); margin: 12px 4px 0; }
 </style>
 </head>
 <body>
@@ -145,6 +161,8 @@
   <div class="cat" data-s="look"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Внешний вид</div>
   <div class="cat" data-s="translate"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/></svg>Язык и перевод</div>
   <div class="cat" data-s="bookmarks"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>Закладки</div>
+  <div class="cat" data-s="passwords"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg>Пароли</div>
+  <div class="cat" data-s="import"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h12M12 7l5 5-5 5M20 4v16"/></svg>Перенос данных</div>
   <div class="cat" data-s="extensions"><svg class="i" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg>Расширения</div>
   <div class="cat" data-s="privacy"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>Конфиденциальность</div>
   <div class="cat" data-s="about"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>О браузере</div>
@@ -249,6 +267,40 @@
       Расширения Firefox Vela переводит в формат Chromium. Большинство работает, но дополнения, которым нужны функции только Firefox, могут работать не полностью.</div>
   </section>
 
+  <section id="passwords">
+    <h1>Пароли</h1>
+    <div class="lead">Пароли зашифрованы средствами Windows и хранятся только на этом компьютере</div>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">Предлагать сохранять пароли</div><div class="s">Vela спросит, сохранить ли пароль, когда вы входите на сайт</div></div><div class="sw" data-key="pwSave"></div></div>
+      <div class="opt"><div class="body"><div class="t">Заполнять формы входа</div><div class="s">Подставлять сохранённый логин и пароль на сайтах</div></div><div class="sw" data-key="pwFill"></div></div>
+    </div>
+    <h2>Сохранённые пароли</h2>
+    <div class="pw-bar">
+      <label class="pw-q"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pwQ" placeholder="Поиск по сайтам и логинам" spellcheck="false"></label>
+      <button class="btn" id="pwAddBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Добавить</button>
+      <button class="btn" id="pwMore" title="Импорт и экспорт"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Файл CSV</button>
+      <input type="file" id="pwFile" accept=".csv,text/csv" hidden>
+    </div>
+    <div class="pw-menu" id="pwMenu" hidden>
+      <button class="lnk" id="pwCsv">Загрузить пароли из файла CSV</button>
+      <button class="lnk" id="pwExp">Сохранить пароли в файл CSV</button>
+    </div>
+    <form class="card pw-add" id="pwAdd" hidden autocomplete="off">
+      <input id="pwSite" placeholder="Сайт, например vk.com" spellcheck="false">
+      <input id="pwUser" placeholder="Логин или почта" spellcheck="false">
+      <input id="pwPass" type="password" placeholder="Пароль">
+      <div class="pw-btns"><button type="button" class="btn" id="pwCancel">Отмена</button><button class="btn pri">Сохранить</button></div>
+    </form>
+    <div id="pwList"></div>
+  </section>
+
+  <section id="import">
+    <h1>Перенос данных</h1>
+    <div class="lead">Закладки, история и пароли из другого браузера</div>
+    <div id="impBox" style="margin-top:18px"></div>
+    <div class="note">Vela читает данные прямо с этого компьютера и никуда их не отправляет. Если браузер защищает пароли от других программ, экспортируйте их из него в файл CSV и загрузите в разделе «Пароли».</div>
+  </section>
+
   <section id="privacy">
     <h1>Конфиденциальность</h1>
     <div class="lead">Данные хранятся только на этом компьютере</div>
@@ -263,6 +315,7 @@
     <h1>О браузере</h1>
     <div class="lead">&nbsp;</div>
     <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s"><span id="ver">Версия …</span> · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
+    <div style="margin-top:10px"><button class="btn" id="showWelcome">Показать экран приветствия</button></div>
     <h2>Обновления</h2>
     <div class="card">
       <div class="opt"><div class="body"><div class="t" id="updT">Обновления</div><div class="s" id="updS">Vela проверяет обновления при запуске</div></div><button class="btn" id="updBtn">Проверить</button></div>
@@ -512,7 +565,109 @@ listen('extensions-changed', loadExt);
 Store.onChange('extPinned', drawExt);
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 loadExt();
+let pwItems = [], pwShown = new Map();
+const EYE = '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A16.6 16.6 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+const COPY = '<svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
+const TRASH = '<svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+async function loadPw() {
+  pwItems = await invoke('pw_list');
+  drawPw();
+}
+function drawPw() {
+  const q = document.getElementById('pwQ').value.trim().toLowerCase();
+  const list = pwItems.filter((p) => !q || p.host.includes(q) || p.username.toLowerCase().includes(q));
+  const out = document.getElementById('pwList');
+  if (!pwItems.length) {
+    out.innerHTML = '<div class="card"><div class="pw-empty">Сохранённых паролей пока нет.<br>Войдите на сайт — Vela предложит сохранить пароль, или перенесите пароли из другого браузера.</div></div>';
+    return;
+  }
+  if (!list.length) { out.innerHTML = '<div class="card"><div class="pw-empty">Ничего не найдено</div></div>'; return; }
+  out.innerHTML = '<div class="card">' + list.map((p) => {
+    const shown = pwShown.has(p.id);
+    return `<div class="row pw-row" data-id="${p.id}"><img class="fav" alt="" src="${favService(p.host, 64)}" onerror="this.style.visibility='hidden'">` +
+      `<div class="body"><div class="t">${escHtml(p.host)}</div><div class="s">${escHtml(p.username || '(без логина)')}</div></div>` +
+      `<span class="pw${shown ? ' shown' : ''}">${shown ? escHtml(pwShown.get(p.id)) : '••••••••••'}</span>` +
+      `<span class="acts" style="opacity:1"><button class="hb" data-a="eye" title="${shown ? 'Скрыть пароль' : 'Показать пароль'}">${shown ? EYE_OFF : EYE}</button>` +
+      `<button class="hb" data-a="copy" title="Копировать пароль">${COPY}</button>` +
+      `<button class="hb" data-a="del" title="Удалить">${TRASH}</button></span></div>`;
+  }).join('') + '</div>' + `<div class="pw-count">Всего паролей: ${pwItems.length}</div>`;
+}
+document.getElementById('pwQ').addEventListener('input', drawPw);
+document.getElementById('pwList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  const id = +b.closest('[data-id]').dataset.id;
+  if (b.dataset.a === 'eye') {
+    if (pwShown.has(id)) pwShown.delete(id);
+    else pwShown.set(id, (await invoke('pw_reveal', { id })) || '');
+    drawPw();
+  } else if (b.dataset.a === 'copy') {
+    const p = await invoke('pw_reveal', { id });
+    try { await navigator.clipboard.writeText(p || ''); toast('Пароль скопирован'); } catch { toast('Не удалось скопировать'); }
+  } else if (b.dataset.a === 'del') {
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.title = 'Нажмите ещё раз, чтобы удалить'; setTimeout(() => b.classList.remove('armed'), 3000); return; }
+    await invoke('pw_delete', { id });
+    pwShown.delete(id);
+    toast('Пароль удалён');
+  }
+});
+document.getElementById('pwAddBtn').addEventListener('click', () => {
+  const f = document.getElementById('pwAdd');
+  f.hidden = !f.hidden;
+  if (!f.hidden) document.getElementById('pwSite').focus();
+});
+document.getElementById('pwCancel').addEventListener('click', () => { document.getElementById('pwAdd').hidden = true; });
+document.getElementById('pwAdd').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const g = (id) => document.getElementById(id);
+  try {
+    await invoke('pw_add', { url: g('pwSite').value, username: g('pwUser').value.trim(), password: g('pwPass').value });
+    g('pwSite').value = g('pwUser').value = g('pwPass').value = '';
+    g('pwAdd').hidden = true;
+    toast('Пароль сохранён');
+  } catch (err) { toast(String(err)); }
+});
+document.getElementById('pwMore').addEventListener('click', () => { const m = document.getElementById('pwMenu'); m.hidden = !m.hidden; });
+document.getElementById('pwCsv').addEventListener('click', () => document.getElementById('pwFile').click());
+document.getElementById('pwFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const [added, updated] = await invoke('pw_import_csv', { text: await file.text() });
+    toast(`Добавлено паролей: ${added}` + (updated ? `, обновлено: ${updated}` : ''));
+    document.getElementById('pwMenu').hidden = true;
+  } catch (err) { toast(String(err)); }
+});
+let expArmed = false;
+document.getElementById('pwExp').addEventListener('click', async (e) => {
+  if (!expArmed) { expArmed = true; e.currentTarget.textContent = 'Файл будет не зашифрован — нажмите ещё раз'; e.currentTarget.classList.add('danger'); return; }
+  const csv = await invoke('pw_export_csv');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = 'vela-passwords.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  expArmed = false;
+  e.currentTarget.textContent = 'Сохранить пароли в файл CSV';
+  e.currentTarget.classList.remove('danger');
+  document.getElementById('pwMenu').hidden = true;
+});
+window.__TAURI__.event.listen('passwords-changed', loadPw);
+loadPw();
+let impMounted = false;
+function mountImport() {
+  if (impMounted) return;
+  impMounted = true;
+  VelaImport.mount(document.getElementById('impBox'), { onDone: () => { draw(); loadPw(); } });
+}
+if (location.hash === '#import') mountImport();
+document.querySelector('.cat[data-s="import"]').addEventListener('click', mountImport);
+invoke('app_version').then((v) => { document.querySelector('aside .ver').textContent = 'Vela ' + v; });
 
+
+document.getElementById('showWelcome').addEventListener('click', () => invoke('welcome_show'));
 invoke('app_version').then((v) => { document.getElementById('ver').textContent = 'Версия ' + v; });
 let updFound = null;
 document.getElementById('updBtn').addEventListener('click', async () => {

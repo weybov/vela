@@ -227,6 +227,7 @@ function applySettings() {
   cfg = settings();
   invoke('set_search', { engine: cfg.search });
   invoke('set_translate', { lang: cfg.trLang, sel: cfg.trSel, ui: uiLang() });
+  invoke('pw_set_fill', { on: cfg.pwFill !== false });
   updateBar();
 }
 Store.onChange('settings', applySettings);
@@ -687,6 +688,11 @@ listen('vpn-state', ({ payload: p }) => {
 });
 invoke('vpn_status').then((on) => setVpnButton(on ? 'on' : 'off'));
 
+listen('pw-offer', ({ payload: p }) => {
+  if (settings().pwSave === false) { invoke('pw_offer_reply', { token: p.token, choice: 'dismiss' }); return; }
+  const r = $('menu').getBoundingClientRect();
+  overlay('pw-save', p, { x: r.right - 360, y: r.bottom + 8, w: 360, h: 230, focus: false });
+});
 let updInfo = null, updBusy = false;
 function updBox() {
   const r = $('menu').getBoundingClientRect();
@@ -1130,7 +1136,7 @@ applySettings();
 drawBookmarks();
 refreshExt();
 refreshDownloads();
-newTab();
+newTab().then(() => { if (!Store.get('welcomed')) invoke('welcome_show'); });
 </script>
 </body>
 </html>

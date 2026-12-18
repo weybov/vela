@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Добро пожаловать в Vela</title>
+<link rel="stylesheet" href="vela.css">
+<script src="store.js"></script>
+<script src="import.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; background: var(--g0b); color: var(--gee); user-select: none; }
+  .bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); opacity: .22; background: var(--acc); animation: drift 22s ease-in-out infinite alternate; }
+  .blob.b1 { left: -20vmax; top: -25vmax; }
+  .blob.b2 { right: -25vmax; bottom: -30vmax; opacity: .14; animation-duration: 28s; animation-delay: -8s; }
+  .blob.b3 { left: 30vw; top: 40vh; width: 30vmax; height: 30vmax; opacity: .08; background: var(--gff); animation-duration: 34s; }
+  @keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, 4vmax) scale(1.08); } 100% { transform: translate(-4vmax, 7vmax) scale(.95); } }
+  .grain { position: fixed; inset: 0; opacity: .035; pointer-events: none; background-image: radial-gradient(var(--gff) 1px, transparent 1px); background-size: 3px 3px; }
+
+  .top { position: fixed; top: 0; left: 0; right: 0; height: 40px; display: flex; justify-content: flex-end; z-index: 10; }
+  .top .drag { flex: 1; }
+  .wb { width: 46px; height: 40px; display: grid; place-items: center; color: var(--g88); }
+  .wb:hover { background: var(--g22); color: var(--gff); }
+  .wb.x:hover { background: #e81123; color: #fff; }
+  .wb svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 1.2; fill: none; }
+
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  .stage > div { grid-area: 1 / 1; }
+
+  .intro { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .logo { width: 128px; height: 128px; position: relative; }
+  .logo .ring { position: absolute; inset: -18px; border-radius: 48px; border: 2px solid var(--acc); opacity: 0; animation: ring 2.4s 1.1s cubic-bezier(.2,.8,.2,1) infinite; }
+  @keyframes ring { 0% { opacity: .55; transform: scale(.85); } 70%, 100% { opacity: 0; transform: scale(1.35); } }
+  .logo .glow { position: absolute; inset: -40px; border-radius: 50%; background: var(--acc); filter: blur(50px); opacity: 0; animation: glow 1.4s .5s ease-out forwards; }
+  @keyframes glow { to { opacity: .35; } }
+  .logo svg { position: relative; width: 100%; height: 100%; overflow: visible; }
+  .logo .sq { transform-origin: 128px 128px; animation: sq 1s cubic-bezier(.3,1.5,.4,1) both; }
+  @keyframes sq { from { transform: scale(.2) rotate(-25deg); opacity: 0; } }
+  .logo .sun { transform-origin: 128px 128px; animation: sun .8s .35s cubic-bezier(.3,1.4,.4,1) both; }
+  @keyframes sun { from { transform: scale(0); } }
+  .logo .s1 { animation: sail .7s .75s cubic-bezier(.2,.9,.2,1) both; }
+  .logo .s2 { animation: sail .8s .9s cubic-bezier(.2,.9,.2,1) both; }
+  @keyframes sail { from { transform: translateY(70px); opacity: 0; clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+  .word { margin-top: 38px; font-size: 64px; font-weight: 700; letter-spacing: -2px; display: flex; }
+  .word span { display: inline-block; animation: letter .7s cubic-bezier(.2,.9,.2,1) both; }
+  @keyframes letter { from { opacity: 0; transform: translateY(26px); filter: blur(8px); } }
+  .tag { margin-top: 10px; font-size: 17px; color: var(--g99); animation: fade .8s 1.75s ease-out both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(10px); } }
+  .start { margin-top: 44px; height: 50px; padding: 0 34px; border-radius: 25px; background: var(--acc); color: #fff; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; animation: fade .8s 2.1s ease-out both; transition: background-color .15s, transform .15s, box-shadow .25s; box-shadow: 0 10px 30px var(--acc-a); }
+  .start:hover { background: var(--acc-h); transform: translateY(-2px); box-shadow: 0 14px 40px var(--acc-a); }
+  .start:active { transform: translateY(0) scale(.98); }
+  .start svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.2; fill: none; transition: transform .2s; }
+  .start:hover svg { transform: translateX(3px); }
+  .skip-all { margin-top: 16px; font-size: 12.5px; color: var(--g66); animation: fade .8s 2.3s ease-out both; padding: 6px 10px; border-radius: 8px; }
+  .skip-all:hover { color: var(--gcc); }
+  .out { animation: out .5s cubic-bezier(.5,0,.75,0) forwards; }
+  @keyframes out { to { opacity: 0; transform: scale(.94) translateY(-10px); filter: blur(6px); } }
+
+  .card { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 80px); display: flex; flex-direction: column; background: color-mix(in srgb, var(--g16) 88%, transparent); border: 1px solid var(--g26); border-radius: 24px; box-shadow: 0 30px 80px rgba(0,0,0,.45); backdrop-filter: blur(20px); padding: 30px 34px 24px; }
+  .card.in { animation: cardin .6s cubic-bezier(.2,.9,.2,1) both; }
+  @keyframes cardin { from { opacity: 0; transform: translateY(30px) scale(.97); } }
+  .steps { display: flex; gap: 6px; margin-bottom: 26px; }
+  .steps i { height: 4px; flex: 1; border-radius: 2px; background: var(--g2a); overflow: hidden; position: relative; }
+  .steps i::after { content: ""; position: absolute; inset: 0; background: var(--acc); transform: scaleX(0); transform-origin: left; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .steps i.on::after { transform: scaleX(1); }
+  .body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px; margin: -4px; scrollbar-width: thin; scrollbar-color: var(--g33) transparent; }
+  .pane.anim { animation: pane .45s cubic-bezier(.2,.9,.2,1) both; }
+  .pane.anim.back { animation-name: paneb; }
+  @keyframes pane { from { opacity: 0; transform: translateX(40px); } }
+  @keyframes paneb { from { opacity: 0; transform: translateX(-40px); } }
+  .kicker { font-size: 12px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--acc); }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -.5px; margin: 8px 0 6px; }
+  .sub { font-size: 14px; color: var(--g88); line-height: 1.55; margin-bottom: 24px; }
+
+  .opts { display: grid; gap: 12px; }
+  .opts.c3 { grid-template-columns: repeat(3, 1fr); }
+  .opts.c4 { grid-template-columns: repeat(4, 1fr); }
+  .opt { padding: 16px; border-radius: 16px; background: var(--g1a); border: 1.5px solid var(--g26); text-align: left; position: relative; transition: border-color .18s, background-color .18s, transform .18s, box-shadow .18s; }
+  .opt:hover { background: var(--g1f); border-color: var(--g3a); transform: translateY(-2px); }
+  .opt.on { border-color: var(--acc); box-shadow: 0 0 0 4px var(--acc-a); background: var(--g1c); }
+  .opt .ck { position: absolute; top: 12px; right: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--acc); display: grid; place-items: center; transform: scale(0); transition: transform .25s cubic-bezier(.3,1.6,.4,1); }
+  .opt.on .ck { transform: scale(1); }
+  .opt .ck svg { width: 12px; height: 12px; stroke: #fff; stroke-width: 3; fill: none; }
+  .opt .big { font-size: 26px; font-weight: 700; color: var(--gdd); height: 40px; display: flex; align-items: center; }
+  .opt .t { font-size: 14px; font-weight: 600; margin-top: 8px; }
+  .opt .s { font-size: 12px; color: var(--g77); margin-top: 3px; }
+  .opt img.eng { width: 34px; height: 34px; border-radius: 9px; }
+
+  .pv { height: 86px; border-radius: 10px; overflow: hidden; background: var(--b); border: 1px solid #0002; display: flex; flex-direction: column; }
+  .pv b { height: 18px; background: var(--p); display: flex; align-items: center; gap: 4px; padding: 0 6px; }
+  .pv b::before, .pv b::after { content: ""; width: 26px; height: 8px; border-radius: 3px; background: var(--l); }
+  .pv u { margin: 14px auto 0; width: 60%; height: 12px; border-radius: 6px; background: var(--p); border: 1px solid var(--l); }
+  .pv i { margin: 8px auto 0; width: 26px; height: 6px; border-radius: 3px; background: var(--a, #2bb36a); }
+  .pv.auto { background: linear-gradient(115deg, #111 50%, #f2f2f4 50%); }
+  .accents { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .accents .lbl { font-size: 13px; color: var(--g88); margin-right: 6px; }
+  .accents i { width: 30px; height: 30px; border-radius: 50%; transition: transform .15s, box-shadow .2s; }
+  .accents i:hover { transform: scale(1.12); }
+  .accents i.on { box-shadow: 0 0 0 3px var(--g16), 0 0 0 5px var(--gff); }
+
+  .foot { display: flex; align-items: center; gap: 10px; margin-top: 26px; }
+  .foot .sp { flex: 1; }
+  .btn { height: 44px; padding: 0 22px; border-radius: 12px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; transition: background-color .15s, color .15s, transform .12s; }
+  .btn.ghost { color: var(--g99); }
+  .btn.ghost:hover { background: var(--g22); color: var(--gff); }
+  .btn.pri { background: var(--acc); color: #fff; }
+  .btn.pri:hover { background: var(--acc-h); }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2.2; fill: none; }
+  .count { font-size: 12.5px; color: var(--g66); }
+
+  .done { text-align: center; padding: 10px 0 4px; }
+  .done .badge { width: 92px; height: 92px; border-radius: 50%; margin: 6px auto 20px; background: var(--acc); display: grid; place-items: center; box-shadow: 0 0 0 12px var(--acc-a), 0 20px 50px var(--acc-a); animation: pop .7s cubic-bezier(.3,1.6,.4,1) both; }
+  @keyframes pop { from { transform: scale(0) rotate(-40deg); } }
+  .done .badge svg { width: 44px; height: 44px; stroke: #fff; stroke-width: 3; fill: none; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .5s .45s ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .tips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 26px; text-align: left; }
+  .tip { padding: 16px; border-radius: 16px; background: var(--g1a); border: 1px solid var(--g24); animation: fade .6s ease-out both; }
+  .tip:nth-child(2) { animation-delay: .1s; } .tip:nth-child(3) { animation-delay: .2s; }
+  .tip svg { width: 22px; height: 22px; stroke: var(--acc); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .tip .t { font-size: 13.5px; font-weight: 600; margin-top: 10px; }
+  .tip .s { font-size: 12px; color: var(--g77); margin-top: 4px; line-height: 1.5; }
+  .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .confetti i { position: absolute; top: -20px; width: 8px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translate(var(--dx), 110vh) rotate(var(--r)); } }
+  .bye { animation: bye .7s cubic-bezier(.6,0,.4,1) forwards; }
+  @keyframes bye { to { opacity: 0; transform: scale(1.06); filter: blur(10px); } }
+</style>
+</head>
+<body>
+<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="grain"></div>
+<div class="top"><div class="drag" data-tauri-drag-region></div>
+  <button class="wb" id="wMin" title="Свернуть"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+  <button class="wb x" id="wClose" title="Закрыть"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+</div>
+<div class="stage" id="stage">
+  <div class="intro" id="intro">
+    <div class="logo"><div class="glow"></div><div class="ring"></div>
+      <svg viewBox="0 0 256 256">
+        <rect class="sq" width="256" height="256" rx="58" fill="var(--acc)"/>
+        <circle class="sun" cx="128" cy="128" r="84" fill="#fff"/>
+        <path class="s1" d="M120 66 L120 176 L76 176 Z" fill="var(--acc)"/>
+        <path class="s2" d="M134 56 C168 88 182 132 180 176 L134 176 Z" fill="var(--acc)"/>
+      </svg>
+    </div>
+    <div class="word" id="word"></div>
+    <div class="tag">Лёгкий и быстрый браузер</div>
+    <button class="start" id="start">Начать<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <button class="skip-all" id="skipAll">Пропустить настройку</button>
+  </div>
+</div>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const win = window.__TAURI__.window.getCurrentWindow();
+document.getElementById('wMin').onclick = () => win.minimize();
+document.getElementById('wClose').onclick = () => win.close();
+
+const CK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+const ARROW = '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const BACK = '<svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+'Vela'.split('').forEach((c, i) => {
+  const s = document.createElement('span');
+  s.textContent = c;
+  s.style.animationDelay = (1.15 + i * 0.08) + 's';
+  document.getElementById('word').appendChild(s);
+});
+
+const t = (s) => (window.velaT ? velaT(s) : s);
+function save(patch) {
+  Store.set('settings', { ...settings(), ...patch });
+  window.applyVelaTheme && applyVelaTheme();
+  window.applyVelaLang && applyVelaLang();
+}
+
+const STEPS = ['lang', 'look', 'search', 'import', 'done'];
+let step = -1, card = null;
+
+function shell() {
+  card = document.createElement('div');
+  card.className = 'card in';
+  card.innerHTML = `<div class="steps">${STEPS.map(() => '<i></i>').join('')}</div><div class="body" id="body"></div><div class="foot" id="foot"></div>`;
+  document.getElementById('stage').appendChild(card);
+}
+
+function go(n, back, still) {
+  step = n;
+  card.querySelectorAll('.steps i').forEach((el, i) => el.classList.toggle('on', i <= step));
+  const body = card.querySelector('#body'), foot = card.querySelector('#foot');
+  const s = settings();
+  let html = '';
+  const opt = (on, attrs, inner) => `<button class="opt${on ? ' on' : ''}" ${attrs}><span class="ck">${CK}</span>${inner}</button>`;
+  switch (STEPS[step]) {
+    case 'lang':
+      html = `<div class="kicker">Шаг 1 из 4</div><h1>Выберите язык</h1><div class="sub">Язык меню, настроек и подсказок Vela. Его можно поменять в любой момент.</div>
+        <div class="opts c3">
+          ${opt(s.lang === 'ru', 'data-lang="ru"', '<div class="big">Аа</div><div class="t">Русский</div><div class="s">Интерфейс на русском</div>')}
+          ${opt(s.lang === 'en', 'data-lang="en"', '<div class="big">Aa</div><div class="t">English</div><div class="s">Interface in English</div>')}
+          ${opt(s.lang === 'auto', 'data-lang="auto"', '<div class="big"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><div class="t">Как в системе</div><div class="s">По языку Windows</div>')}
+        </div>`;
+      break;
+    case 'look': {
+      const th = [['dark', 'Тёмная', '--b:#111;--p:#1c1c1c;--l:#2c2c2c'], ['light', 'Светлая', '--b:#f2f2f4;--p:#fff;--l:#ddd'],
+        ['purple', 'Фиолетовая', '--b:#120e1a;--p:#1d1728;--l:#2e2540;--a:#8b5cf6'], ['auto', 'Как в системе', '--b:#111;--p:#1c1c1c;--l:#2c2c2c']];
+      const acc = ['#2bb36a', '#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#ef4444', '#14b8a6', '#eab308'];
+      const cur = window.VELA_THEME ? VELA_THEME.accent : s.accent;
+      html = `<div class="kicker">Шаг 2 из 4</div><h1>Оформление</h1><div class="sub">Выберите тему и цвет акцента — Vela сразу примет новый вид.</div>
+        <div class="opts c4">${th.map(([k, n, v]) => opt(s.theme === k, `data-theme="${k}"`, `<div class="pv${k === 'auto' ? ' auto' : ''}" style="${v};--a:${k === 'purple' ? '#8b5cf6' : cur}"><b></b><u></u><i></i></div><div class="t">${n}</div>`)).join('')}</div>
+        <div class="accents"><span class="lbl">Цвет акцента</span>${acc.map((c) => `<i data-acc="${c}" class="${c === cur ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div>`;
+      break;
+    }
+    case 'search':
+      html = `<div class="kicker">Шаг 3 из 4</div><h1>Поисковая система</h1><div class="sub">Она будет искать то, что вы вводите в адресную строку и на главной странице.</div>
+        <div class="opts c4">${Object.entries(SEARCH_ENGINES).map(([k, e]) => opt(s.search === k, `data-search="${k}"`,
+          `<img class="eng" alt="" src="${favService(e.host, 120)}"><div class="t">${escHtml(e.name)}</div>`)).join('')}</div>`;
+      break;
+    case 'import':
+      html = `<div class="kicker">Шаг 4 из 4</div><h1>Перенос из другого браузера</h1><div class="sub">Заберите закладки, историю и сохранённые пароли — ничего не придётся настраивать заново.</div><div id="imp"></div>`;
+      break;
+    case 'done':
+      html = `<div class="done"><div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+        <h1>Всё готово!</h1><div class="sub" style="margin:0">Vela настроен. Вот что ещё умеет браузер:</div>
+        <div class="tips">
+          <div class="tip"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><div class="t">VPN для браузера</div><div class="s">Кнопка-щит справа от адресной строки</div></div>
+          <div class="tip"><svg viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/></svg><div class="t">Переводчик</div><div class="s">Переводит страницы и выделенный текст</div></div>
+          <div class="tip"><svg viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg><div class="t">Расширения</div><div class="s">Из Chrome Web Store и Firefox</div></div>
+        </div></div>`;
+      break;
+  }
+  const keep = body.scrollTop;
+  body.innerHTML = `<div class="pane${still ? '' : back ? ' anim back' : ' anim'}">${html}</div>`;
+  body.scrollTop = still ? keep : 0;
+  const last = STEPS[step] === 'done';
+  foot.innerHTML = last
+    ? `<span class="sp"></span><button class="btn pri" id="finish">Открыть Vela${ARROW}</button>`
+    : `${step > 0 ? `<button class="btn ghost" id="back">${BACK}Назад</button>` : ''}<span class="sp"></span>` +
+      (STEPS[step] === 'import' ? '<button class="btn ghost" id="skip">Пропустить</button>' : '') +
+      `<button class="btn pri" id="next">Далее${ARROW}</button>`;
+  foot.querySelector('#back')?.addEventListener('click', () => go(step - 1, true));
+  foot.querySelector('#next')?.addEventListener('click', () => go(step + 1));
+  foot.querySelector('#skip')?.addEventListener('click', () => go(step + 1));
+  foot.querySelector('#finish')?.addEventListener('click', finish);
+  body.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { save({ lang: b.dataset.lang }); go(step, false, true); }));
+  body.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
+    const patch = { theme: b.dataset.theme };
+    if (b.dataset.theme === 'purple' && settings().accent === '#2bb36a') patch.accent = '#8b5cf6';
+    if (b.dataset.theme !== 'purple' && settings().accent === '#8b5cf6' && settings().theme === 'purple') patch.accent = '#2bb36a';
+    save(patch); go(step, false, true);
+  }));
+  body.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => { save({ accent: b.dataset.acc }); go(step, false, true); }));
+  body.querySelectorAll('[data-search]').forEach((b) => b.addEventListener('click', () => { save({ search: b.dataset.search }); go(step, false, true); }));
+  if (STEPS[step] === 'import') VelaImport.mount(body.querySelector('#imp'), { onDone: () => { const n = foot.querySelector('#next'); if (n) n.innerHTML = 'Готово' + ARROW; } });
+  if (last && !still) confetti();
+}
+
+function confetti() {
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = [getComputedStyle(document.documentElement).getPropertyValue('--acc').trim(), '#fff', '#f5c04a', '#6b9ff5', '#ec4899'];
+  for (let i = 0; i < 90; i++) {
+    const c = document.createElement('i');
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.background = colors[i % colors.length];
+    c.style.setProperty('--dx', (Math.random() * 200 - 100) + 'px');
+    c.style.setProperty('--r', (Math.random() * 1080 - 540) + 'deg');
+    c.style.animationDuration = 1.8 + Math.random() * 1.8 + 's';
+    c.style.animationDelay = Math.random() * 0.5 + 's';
+    c.style.opacity = 0.9;
+    box.appendChild(c);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 4500);
+}
+
+function begin() {
+  const intro = document.getElementById('intro');
+  intro.classList.add('out');
+  setTimeout(() => { intro.remove(); shell(); go(0); }, 420);
+}
+function finish() {
+  Store.set('welcomed', Date.now());
+  document.body.classList.add('bye');
+  setTimeout(() => invoke('welcome_close'), 650);
+}
+document.getElementById('start').addEventListener('click', begin);
+document.getElementById('skipAll').addEventListener('click', finish);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target.closest('input')) return;
+  if (step < 0) begin();
+  else (card.querySelector('#next') || card.querySelector('#finish'))?.click();
+});
+</script>
+</body>
+</html>

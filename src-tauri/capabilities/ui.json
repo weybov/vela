@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ui",
   "description": "Только панель интерфейса Vela получает доступ к командам; страницы во вкладках его не имеют.",
-  "webviews": ["ui"],
+  "webviews": ["ui", "welcome"],
   "permissions": [
     "core:event:default",
     "core:window:allow-minimize",

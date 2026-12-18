@@ -17,6 +17,10 @@ mod native;
 #[cfg(windows)]
 mod ext;
 mod vpn;
+#[cfg(windows)]
+mod passwords;
+#[cfg(windows)]
+mod import;
 
 const UI: &str = "ui";
 const OVERLAY: &str = "overlay";
@@ -207,6 +211,10 @@ fn layout(app: &AppHandle) {
         let _ = ui.set_position(PhysicalPosition::new(0, 0));
         let _ = ui.set_size(PhysicalSize::new(size.width, h.min(size.height)));
     }
+    if let Some(w) = app.get_webview(WELCOME) {
+        let _ = w.set_position(PhysicalPosition::new(0, 0));
+        let _ = w.set_size(size);
+    }
     let (pos, sz) = content_rect(app, &win);
     if let Some(view) = active.and_then(|id| app.get_webview(&label(id))) {
         let _ = view.set_position(pos);
@@ -259,6 +267,7 @@ fn create_tab(app: &AppHandle, url: Option<Url>) -> tauri::Result<u32> {
     let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
     let builder = WebviewBuilder::new(label(id), target)
         .initialization_script(tr)
+        .initialization_script(PASSWORDS_JS)
         .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(state(app).bg)
@@ -545,6 +554,134 @@ async fn clear_browsing_data(app: AppHandle) {
     if let Some(ui) = app.get_webview(UI) {
         native::clear_browsing_data(&ui);
     }
+}
+
+const PASSWORDS_JS: &str = include_str!("../../ui/passwords.js");
+
+fn on_pw_msg(app: &AppHandle, tab: u32, source: String, json: String) {
+    #[derive(serde::Deserialize)]
+    struct Req {
+        #[serde(rename = "velaPw")]
+        kind: String,
+        #[serde(default)]
+        u: String,
+        #[serde(default)]
+        p: String,
+    }
+    let Ok(req) = serde_json::from_str::<Req>(&json) else { return };
+    let Some(origin) = passwords::origin_of(&source) else { return };
+    match req.kind.as_str() {
+        "query" => {
+            if !passwords::fill_on() {
+                return;
+            }
+            let list: Vec<_> = passwords::for_origin(app, &origin)
+                .into_iter()
+                .map(|(u, p)| serde_json::json!({ "u": u, "p": p }))
+                .collect();
+            if list.is_empty() {
+                return;
+            }
+            let script = format!("window.__velaPwFill && window.__velaPwFill({}, {})", serde_json::json!(origin), serde_json::Value::Array(list));
+            if let Some(wv) = app.get_webview(&label(tab)) {
+                native::eval(&wv, script, |_| {});
+            }
+        }
+        "used" => passwords::mark_used(app, &origin, &req.u),
+        "save" => {
+            if let Some((token, update)) = passwords::offer(app, origin.clone(), req.u.clone(), req.p) {
+                let host = Url::parse(&origin).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default();
+                let _ = app.emit_to(UI, "pw-offer", serde_json::json!({ "token": token, "host": host, "username": req.u, "update": update, "tab": tab }));
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+async fn pw_set_fill(on: bool) {
+    passwords::set_fill(on);
+}
+
+#[tauri::command]
+async fn pw_offer_reply(app: AppHandle, token: u64, choice: String) {
+    passwords::offer_reply(&app, token, &choice);
+    let _ = app.emit("passwords-changed", ());
+}
+
+#[tauri::command]
+async fn pw_list(app: AppHandle) -> Vec<passwords::LoginView> {
+    passwords::list(&app)
+}
+
+#[tauri::command]
+async fn pw_reveal(app: AppHandle, id: u64) -> Option<String> {
+    passwords::reveal(&app, id)
+}
+
+#[tauri::command]
+async fn pw_delete(app: AppHandle, id: u64) {
+    passwords::delete(&app, id);
+    let _ = app.emit("passwords-changed", ());
+}
+
+#[tauri::command]
+async fn pw_clear(app: AppHandle) {
+    passwords::clear(&app);
+    let _ = app.emit("passwords-changed", ());
+}
+
+#[tauri::command]
+async fn pw_edit(app: AppHandle, id: u64, username: String, password: String) -> bool {
+    let ok = passwords::edit(&app, id, username, password);
+    let _ = app.emit("passwords-changed", ());
+    ok
+}
+
+#[tauri::command]
+async fn pw_add(app: AppHandle, url: String, username: String, password: String) -> Result<(), String> {
+    passwords::add(&app, &url, username, password)?;
+    let _ = app.emit("passwords-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn pw_import_csv(app: AppHandle, text: String) -> Result<(usize, usize), String> {
+    let items = import::parse_csv(&text)?;
+    let r = passwords::import(&app, items);
+    let _ = app.emit("passwords-changed", ());
+    Ok(r)
+}
+
+#[tauri::command]
+async fn pw_export_csv(app: AppHandle) -> String {
+    let list = passwords::list(&app);
+    let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut out = String::from("name,url,username,password\n");
+    for l in list {
+        let p = passwords::reveal(&app, l.id).unwrap_or_default();
+        out.push_str(&format!("{},{},{},{}\n", q(&l.host), q(&l.origin), q(&l.username), q(&p)));
+    }
+    out
+}
+
+#[tauri::command]
+async fn import_scan() -> Vec<import::Source> {
+    tauri::async_runtime::spawn_blocking(import::scan).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn import_run(app: AppHandle, id: String, bookmarks: bool, history: bool, passwords: bool) -> Result<import::Result, String> {
+    let a2 = app.clone();
+    let mut res = tauri::async_runtime::spawn_blocking(move || import::run(&id, bookmarks, history, passwords))
+        .await
+        .map_err(|e| e.to_string())??;
+    if !res.logins.is_empty() {
+        let (added, updated) = passwords::import(&a2, std::mem::take(&mut res.logins));
+        res.passwords = added + updated;
+        let _ = app.emit("passwords-changed", ());
+    }
+    Ok(res)
 }
 
 const TRANSLATOR_JS: &str = include_str!("../../ui/translator.js");
@@ -1112,6 +1249,40 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+const WELCOME: &str = "welcome";
+
+#[tauri::command]
+async fn welcome_show(app: AppHandle) -> Result<(), String> {
+    if app.get_webview(WELCOME).is_some() {
+        return Ok(());
+    }
+    let win = main_window(&app);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let size = win.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
+    let bg = state(&app).bg;
+    let view = WebviewBuilder::new(WELCOME, WebviewUrl::App("welcome.html".into()))
+        .additional_browser_args(browser_args())
+        .browser_extensions_enabled(true)
+        .background_color(bg)
+        .devtools(cfg!(debug_assertions));
+    let wv = win.add_child(view, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    native::raise(&wv, 0, 0, 0);
+    let _ = wv.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+async fn welcome_close(app: AppHandle) {
+    if let Some(w) = app.get_webview(WELCOME) {
+        let _ = w.close();
+    }
+    if let Some(ui) = app.get_webview(UI) {
+        let _ = ui.set_focus();
+    }
+}
+
 fn browser_args() -> &'static str {
     static ARGS: OnceLock<String> = OnceLock::new();
     ARGS.get_or_init(|| {
@@ -1133,7 +1304,9 @@ fn main() {
             ext_install, ext_list, ext_toggle, ext_uninstall, ext_popup, ext_popup_hide,
             set_translate, translate_page, set_theme_bg,
             vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
-            app_version, update_check, update_install
+            app_version, update_check, update_install,
+            pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
+            import_scan, import_run, welcome_show, welcome_close
         ])
         .setup(|app| {
             let win = tauri::window::WindowBuilder::new(app, "main")

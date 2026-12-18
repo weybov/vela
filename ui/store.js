@@ -20,6 +20,7 @@ const SETTINGS_DEFAULT = {
   trLang: 'ru', trSel: true,
   theme: 'dark', accent: '#2bb36a',
   autoUpdate: true,
+  pwSave: true, pwFill: true,
   lang: 'auto',
 };
 function settings() {

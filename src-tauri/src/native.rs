@@ -92,6 +92,11 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
                     let s = take_pwstr(p);
                     if s.starts_with("{\"velaTr\"") {
                         crate::on_translate_msg(&app_msg, id, s);
+                    } else if s.starts_with("{\"velaPw\"") {
+                        let mut src = PWSTR::null();
+                        if args.Source(&mut src).is_ok() {
+                            crate::on_pw_msg(&app_msg, id, take_pwstr(src), s);
+                        }
                     }
                 }
                 Ok(())
