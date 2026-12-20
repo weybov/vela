@@ -828,7 +828,7 @@ async fn close_tab(app: AppHandle, id: u32) {
         let win = t.win(&w);
         let Some(pos) = win.order.iter().position(|x| *x == id) else { return };
         win.order.remove(pos);
-        let next = if win.active == Some(id) {
+        let next = if win.active.is_none_or(|a| a == id) {
             win.active = None;
             win.order.get(pos).or(win.order.last()).copied()
         } else {
