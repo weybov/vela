@@ -337,7 +337,7 @@ function drawBookmarks() {
       el.innerHTML = SVG_FOLDER + '<span></span>';
       el.querySelector('span').textContent = b.t;
       el.title = b.t;
-      el.addEventListener('mouseup', (e) => { if (e.button === 0 && !dragDone) openFolder(b, el); });
+      el.addEventListener('mouseup', (e) => { if (e.button === 0 && !dragDone) toggle(el, () => openFolder(b, el)); });
       el.addEventListener('contextmenu', (e) => {
         e.preventDefault(); e.stopPropagation();
         showMenu(e.clientX, e.clientY + 4, [
@@ -486,7 +486,7 @@ function editBookmark(u, isNew) {
     mode: b ? 'edit' : 'add', isNew: !!isNew, orig: b?.u || '',
     u: b?.u || '', t: b?.t || '', parent: b?.parent || '', folders: folders(),
   };
-  overlay('bm-edit', data, { x: anchor.right - 340, y: anchor.bottom + 8, w: 340, h: b ? 250 : 300, focus: true });
+  overlay('bm-edit', data, { x: anchor.right - 340, y: anchor.bottom + 8, w: 340, h: b ? 250 : 300, focus: true, anchor: $('star') });
 }
 function editFolder(id) {
   const f = id ? bookmarks.find((b) => b.folder && b.id === id) : null;
@@ -865,7 +865,7 @@ function zoomBubble(auto) {
   const r = ($('zoom').hidden ? $('menu') : $('zoom')).getBoundingClientRect();
   const data = { zoom: t.zoom || 100 };
   if (ovKind === 'zoom') emitTo(OV, 'ov', { kind: 'zoom', ...data });
-  else { ovHover = false; overlay('zoom', data, { x: r.right - 236, y: r.bottom + 10, w: 236, h: 52, focus: !auto }); }
+  else { ovHover = false; overlay('zoom', data, { x: r.right - 236, y: r.bottom + 10, w: 236, h: 52, focus: !auto, anchor: $('zoom') }); }
   clearTimeout(zoomTimer);
   if (auto) zoomTimer = setTimeout(function end() {
     if (ovKind !== 'zoom') return;
@@ -882,22 +882,47 @@ listen('tab-zoom', ({ payload: p }) => {
   if (ovKind === 'menu') emitTo(OV, 'ov-zoom', p.zoom);
   else if (p.user) zoomBubble(true);
 });
-$('zoom').addEventListener('click', () => (ovKind === 'zoom' ? hideOverlay() : zoomBubble(false)));
+$('zoom').addEventListener('click', (e) => toggle($('zoom'), () => zoomBubble(false), e));
 const zoomTab = (step) => { if (active != null) invoke('tab_zoom', { id: active, step }); };
 
 let ovKind = null;
 const dialogs = [];
+let ovAnchor = null, popAnchor = null, popNext = null, opening = null, pressed = null;
+let lastShut = { el: null, at: 0 };
+function shut(el) { if (el) lastShut = { el, at: performance.now() }; }
+function dropAnchor() { shut(ovAnchor); ovAnchor = null; }
+function dropPopup() { shut(popAnchor); popAnchor = null; }
+document.addEventListener('pointerdown', (e) => {
+  const b = e.button === 0 ? e.target.closest('button') : null;
+  const own = b && (b === ovAnchor || b === popAnchor || (b === lastShut.el && performance.now() - lastShut.at < 300));
+  pressed = own ? b : null;
+  lastShut.el = null;
+}, true);
+function toggle(btn, open, e) {
+  const again = pressed === btn || (e?.detail === 0 && (ovAnchor === btn || popAnchor === btn));
+  pressed = null;
+  if (again) {
+    if (ovAnchor === btn) hideOverlay();
+    if (popAnchor === btn) invoke('ext_popup_hide');
+    return;
+  }
+  opening = btn;
+  try { open(); } finally { opening = null; }
+}
 function overlay(kind, data, box) {
   ovKind = kind;
+  ovAnchor = box.anchor || opening;
   emitTo(OV, 'ov', { kind, ...data });
   invoke('overlay_show', { x: box.x, y: box.y, w: box.w, h: box.h, focus: !!box.focus });
 }
 function hideOverlay() {
   if (!ovKind) return;
   ovKind = null;
+  dropAnchor();
   invoke('overlay_hide');
 }
-listen('overlay-hidden', () => { ovKind = null; nextDialog(); });
+listen('overlay-hidden', () => { ovKind = null; dropAnchor(); nextDialog(); });
+listen('ext-popup', ({ payload: on }) => { if (on) popAnchor = popNext; else dropPopup(); });
 
 let pvTimer = 0, pvHideTimer = 0, pvId = null;
 function schedulePreview(id) {
@@ -963,7 +988,7 @@ function openVpnPanel() {
   const r = $('vpn').getBoundingClientRect();
   overlay('vpn', {}, { x: r.right - 360, y: r.bottom + 8, w: 360, h: 420, focus: true });
 }
-$('vpn').addEventListener('click', openVpnPanel);
+$('vpn').addEventListener('click', (e) => toggle($('vpn'), openVpnPanel, e));
 function setVpnButton(st) {
   $('vpn').classList.toggle('on', st === 'on');
   $('vpn').classList.toggle('connecting', st === 'connecting');
@@ -1033,7 +1058,8 @@ function toggleTranslate() {
   invoke('translate_page', { id: active, on: t.translated });
   updateTr();
 }
-$('tr').addEventListener('click', () => {
+$('tr').addEventListener('click', (e) => toggle($('tr'), trMenu, e));
+function trMenu() {
   const t = tabs.get(active);
   const r = $('tr').getBoundingClientRect();
   showMenu(r.right - 290, r.bottom + 10, [
@@ -1042,7 +1068,7 @@ $('tr').addEventListener('click', () => {
     { id: 'tr-sel', label: 'Переводить выделенный текст', icon: 'cursor', check: cfg.trSel },
     { id: 'tr-settings', label: 'Настройки перевода', icon: 'gear' },
   ], 290);
-});
+}
 
 let exts = [];
 function storeItem(u) {
@@ -1114,7 +1140,8 @@ function openExt(id) {
   if (!e) return;
   if (e.popup) {
     const pinBtn = $('pins').querySelector(`[data-id="${id}"]`);
-    const r = (pinBtn || ($('ext').hidden ? $('menu') : $('ext'))).getBoundingClientRect();
+    popNext = pinBtn || ($('ext').hidden ? $('menu') : $('ext'));
+    const r = popNext.getBoundingClientRect();
     invoke('ext_popup', { id: e.id, page: e.popup, x: r.right + 4, y: r.bottom + 6 });
   } else if (e.options) {
     newTab(`chrome-extension://${e.id}/${e.options}`);
@@ -1136,7 +1163,7 @@ function extMenu() {
     { id: 'open-url', label: 'Дополнения Firefox', data: 'https://addons.mozilla.org/ru/firefox/', img: favService('addons.mozilla.org') },
   ], 290);
 }
-$('ext').addEventListener('click', extMenu);
+$('ext').addEventListener('click', (e) => toggle($('ext'), extMenu, e));
 
 let pinned = Store.get('extPinned', []);
 Store.onChange('extPinned', () => { pinned = Store.get('extPinned', []); drawPins(); });
@@ -1155,7 +1182,7 @@ function drawPins() {
     b.className = 'ico'; b.dataset.id = e.id; b.title = e.name;
     b.innerHTML = '<img alt="">';
     b.querySelector('img').src = e.icon || 'logo.svg';
-    b.addEventListener('click', () => openExt(e.id));
+    b.addEventListener('click', (ev) => toggle(b, () => openExt(e.id), ev));
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       const r = b.getBoundingClientRect();
@@ -1179,7 +1206,7 @@ function saveDownloads() { Store.set('downloads', downloads.slice(0, 200)); }
 function showDownloads(focusOverlay = true) {
   const r = $('dl').getBoundingClientRect();
   const list = downloads.slice(0, 6);
-  overlay('downloads', { list }, { x: r.right - 380, y: r.bottom + 6, w: 380, h: 104 + Math.max(1, list.length) * 62, focus: focusOverlay });
+  overlay('downloads', { list }, { x: r.right - 380, y: r.bottom + 6, w: 380, h: 104 + Math.max(1, list.length) * 62, focus: focusOverlay, anchor: $('dl') });
   $('dl').classList.remove('fresh');
 }
 function refreshDownloads() {
@@ -1418,9 +1445,9 @@ $('reload').onclick = () => {
   invoke('history', { id: active, step: 0 });
 };
 $('home').onclick = () => invoke('go_home', { id: active });
-$('star').onclick = toggleBookmark;
-$('menu').onclick = () => (ovKind === 'menu' ? hideOverlay() : mainMenu());
-$('dl').onclick = () => (ovKind === 'downloads' ? hideOverlay() : showDownloads());
+$('star').onclick = (e) => toggle($('star'), toggleBookmark, e);
+$('menu').onclick = (e) => toggle($('menu'), mainMenu, e);
+$('dl').onclick = (e) => toggle($('dl'), () => showDownloads(), e);
 $('min').onclick = () => appWin.minimize();
 $('max').onclick = () => appWin.toggleMaximize();
 $('cls').onclick = () => appWin.close();

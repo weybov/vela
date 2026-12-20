@@ -49,6 +49,7 @@ struct Win {
     order: Vec<u32>,
     active: Option<u32>,
     ui_extra: f64,
+    top: Option<f64>,
     overlay: (f64, f64, f64),
     f11: bool,
     page_full: Option<u32>,
@@ -121,6 +122,9 @@ impl Default for Tabs {
 impl Tabs {
     fn win(&mut self, w: &str) -> &mut Win {
         self.wins.entry(w.to_string()).or_default()
+    }
+    fn top_in(&self, w: &str) -> f64 {
+        self.wins.get(w).and_then(|x| x.top).unwrap_or(self.top)
     }
     fn active_in(&self, w: &str) -> Option<u32> {
         self.wins.get(w).and_then(|x| x.active)
@@ -263,16 +267,9 @@ fn content_rect(app: &AppHandle, win: &Window) -> (PhysicalPosition<i32>, Physic
     let size = win.inner_size().unwrap_or_default();
     let top = {
         let t = state(app);
-        if t.wins.get(win.label()).is_some_and(|w| w.full()) { 0 } else { (t.top * scale).round() as u32 }
+        if t.wins.get(win.label()).is_some_and(|w| w.full()) { 0 } else { (t.top_in(win.label()) * scale).round() as u32 }
     };
     (PhysicalPosition::new(0, top as i32), PhysicalSize::new(size.width, size.height.saturating_sub(top)))
-}
-
-fn layout_all(app: &AppHandle) {
-    let labels: Vec<String> = state(app).wins.keys().cloned().collect();
-    for w in labels {
-        layout(app, &w);
-    }
 }
 
 fn layout(app: &AppHandle, w: &str) {
@@ -281,7 +278,7 @@ fn layout(app: &AppHandle, w: &str) {
     let scale = win.scale_factor().unwrap_or(1.0);
     let (active, top, extra) = {
         let t = state(app);
-        (t.active_in(w), t.top, t.wins.get(w).map(|x| x.ui_extra).unwrap_or(0.0))
+        (t.active_in(w), t.top_in(w), t.wins.get(w).map(|x| x.ui_extra).unwrap_or(0.0))
     };
     if let Some(ui) = app.get_webview(&ui_label(w)) {
         let h = ((top + extra) * scale).round() as u32;
@@ -901,9 +898,10 @@ async fn history(app: AppHandle, id: u32, step: i32) {
 }
 
 #[tauri::command]
-async fn set_top(app: AppHandle, px: f64) {
-    state(&app).top = px.clamp(40.0, 200.0);
-    layout_all(&app);
+async fn set_top(app: AppHandle, webview: tauri::Webview, px: f64) {
+    let w = win_of(&webview);
+    state(&app).win(&w).top = Some(px.clamp(40.0, 200.0));
+    layout(&app, &w);
 }
 
 #[tauri::command]
@@ -1672,6 +1670,7 @@ async fn ext_popup(app: AppHandle, webview: tauri::Webview, id: String, page: St
         .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(tauri::window::Color(28, 28, 28, 255))
+        .focused(false)
         .on_page_load(move |wv, p| {
             if matches!(p.event(), PageLoadEvent::Finished) {
                 fit_popup(&a2, &wv, true);
@@ -1686,6 +1685,7 @@ async fn ext_popup(app: AppHandle, webview: tauri::Webview, id: String, page: St
         if let Some(p) = a3.get_webview(&pl) {
             let _ = p.hide();
         }
+        let _ = a3.emit_to(ui_label(&wl).as_str(), "ext-popup", false);
     });
     Ok(())
 }
@@ -1709,6 +1709,7 @@ fn fit_popup(app: &AppHandle, wv: &tauri::Webview, first: bool) {
         let _ = pop.set_size(LogicalSize::new(w, h));
         native::raise(&pop, (w * scale).round() as i32, (h * scale).round() as i32, (12.0 * scale) as i32);
         if first {
+            let _ = app.emit_to(ui_label(win.label()).as_str(), "ext-popup", true);
             let _ = pop.show();
             let _ = pop.set_focus();
             let a2 = app.clone();
@@ -1727,8 +1728,10 @@ fn fit_popup(app: &AppHandle, wv: &tauri::Webview, first: bool) {
 
 #[tauri::command]
 async fn ext_popup_hide(app: AppHandle, webview: tauri::Webview) {
-    if let Some(p) = app.get_webview(&pop_label(&win_of(&webview))) {
+    let wl = win_of(&webview);
+    if let Some(p) = app.get_webview(&pop_label(&wl)) {
         let _ = p.hide();
+        let _ = app.emit_to(ui_label(&wl).as_str(), "ext-popup", false);
     }
 }
 
@@ -2188,11 +2191,11 @@ fn move_tab(app: &AppHandle, id: u32, to: &str) -> bool {
 }
 
 fn strip_at(app: &AppHandle, skip: &str, x: f64, y: f64) -> Option<(String, f64)> {
-    let (labels, top) = {
+    let labels: Vec<(String, f64)> = {
         let t = state(app);
-        (t.wins.keys().cloned().collect::<Vec<_>>(), t.top)
+        t.wins.keys().map(|w| (w.clone(), t.top_in(w))).collect()
     };
-    for w in labels.into_iter().filter(|w| w != skip) {
+    for (w, top) in labels.into_iter().filter(|(w, _)| w != skip) {
         let Some(win) = app.get_window(&w) else { continue };
         if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(false) {
             continue;
