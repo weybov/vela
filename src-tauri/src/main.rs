@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -25,6 +26,8 @@ mod import;
 mod instance;
 #[cfg(windows)]
 mod defaults;
+#[cfg(windows)]
+mod launch;
 
 const UI: &str = "ui";
 const MAIN: &str = "main";
@@ -804,6 +807,11 @@ async fn new_tab(app: AppHandle, webview: tauri::Webview, url: Option<String>) -
     let target = url.as_deref().map(|u| resolve(&app, u));
     let id = create_tab(&app, &win_of(&webview), target).map_err(|e| e.to_string())?;
     activate_tab(&app, id);
+    if url.is_none() {
+        if let Some(ui) = app.get_webview(webview.label()) {
+            let _ = ui.set_focus();
+        }
+    }
     Ok(id)
 }
 
@@ -987,7 +995,10 @@ pub(crate) fn on_dialog(app: &AppHandle, info: DialogInfo) {
 #[tauri::command]
 async fn dialog_reply(app: AppHandle, id: u32, ok: bool, text: Option<String>) {
     #[cfg(windows)]
-    let _ = app.run_on_main_thread(move || native::dialog_reply(id, ok, text));
+    let _ = app.run_on_main_thread({
+        let app = app.clone();
+        move || native::dialog_reply(&app, id, ok, text)
+    });
 }
 
 pub(crate) fn on_download(app: &AppHandle, info: DownloadInfo) {
@@ -1050,6 +1061,8 @@ async fn download_action(app: AppHandle, id: u32, action: String, path: Option<S
 
 #[tauri::command]
 async fn clear_browsing_data(app: AppHandle) {
+    #[cfg(windows)]
+    launch::forget(&app);
     #[cfg(windows)]
     if let Ok(ui) = ui_view(&app) {
         native::clear_browsing_data(&ui);
@@ -1777,6 +1790,10 @@ async fn toggle_devtools(app: AppHandle, id: u32) {
             return;
         }
         let Some(view) = app.get_webview(&label(id)) else { return };
+        let home = app_url(&app, HOME);
+        if view.url().is_ok_and(|u| home.is_some_and(|h| h.host_str() == u.host_str() && h.path() == u.path())) {
+            return;
+        }
         let Some(pid) = native::open_devtools(&view) else { return };
         let known: Vec<isize> = state(&app).devtools.values().copied().collect();
         for _ in 0..40 {
@@ -1938,6 +1955,48 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
     instance::release();
     update.install(bytes).map_err(|e| format!("Не удалось установить обновление: {e}"))?;
     app.restart();
+}
+
+static AUTO_UPDATE: AtomicBool = AtomicBool::new(false);
+static STAGING: AtomicBool = AtomicBool::new(false);
+static STAGED: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
+
+#[tauri::command]
+fn set_auto_update(on: bool) {
+    AUTO_UPDATE.store(on, Ordering::Relaxed);
+}
+
+#[tauri::command]
+async fn update_stage(app: AppHandle) -> Result<(), String> {
+    let Some(update) = PENDING_UPDATE.lock().unwrap().clone() else { return Ok(()) };
+    if STAGED.lock().unwrap().as_ref().is_some_and(|(v, _)| *v == update.version) || STAGING.swap(true, Ordering::Relaxed) {
+        return Ok(());
+    }
+    let res = async {
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+        let dir = data_dir(&app).join("update");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(format!("Vela_{}_setup.exe", update.version));
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        *STAGED.lock().unwrap() = Some((update.version.clone(), path));
+        Ok(())
+    }
+    .await;
+    STAGING.store(false, Ordering::Relaxed);
+    res
+}
+
+fn install_staged() {
+    use std::os::windows::process::CommandExt;
+    if !AUTO_UPDATE.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some((_, path)) = STAGED.lock().unwrap().take() else { return };
+    if cfg!(debug_assertions) {
+        println!("update: {} /S /UPDATE", path.display());
+        return;
+    }
+    let _ = std::process::Command::new(path).args(["/S", "/UPDATE"]).creation_flags(0x0000_0008).spawn();
 }
 
 const WELCOME: &str = "welcome";
@@ -2377,7 +2436,7 @@ fn main() {
             ext_install, ext_list, ext_toggle, ext_uninstall, ext_popup, ext_popup_hide,
             set_translate, translate_page, set_theme_bg,
             vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
-            app_version, update_check, update_status, update_install,
+            app_version, update_check, update_status, update_install, update_stage, set_auto_update,
             pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
             import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep,
             toggle_fullscreen, tab_zoom, set_zoom_base, tab_mute, set_color_scheme, vpn_traffic,
@@ -2390,6 +2449,7 @@ fn main() {
             }
             ext::patch_installed(app.handle());
             std::thread::spawn(defaults::refresh);
+            let _ = std::fs::remove_dir_all(data_dir(app.handle()).join("update"));
             let opener = app.handle().clone();
             instance::serve(move |urls| {
                 let a = opener.clone();
@@ -2411,6 +2471,7 @@ fn main() {
         .run(|_, e| {
             if let tauri::RunEvent::Exit = e {
                 vpn::stop();
+                install_staged();
             }
         });
 }

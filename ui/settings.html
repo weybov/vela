@@ -41,10 +41,10 @@
   .eng img { width: 22px; height: 22px; border-radius: 5px; }
   .eng:hover { background: var(--g21); color: var(--gff); }
   .eng.on { border-color: var(--gff); color: var(--gff); background: var(--g22); }
-  .sw { width: 40px; height: 24px; border-radius: 12px; background: var(--g33); position: relative; flex: none; transition: background-color .2s; cursor: default; }
-  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--gff); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .sw { width: 44px; height: 24px; border-radius: 12px; background: var(--g33); position: relative; flex: none; transition: background-color .2s; cursor: default; }
+  .sw::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--gff); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
   .sw.on { background: var(--acc); }
-  .sw.on::after { transform: translateX(16px); }
+  .sw.on::after { transform: translateX(20px); }
 
   .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; }
   .mode { border-radius: 12px; border: 1px solid var(--g26); background: var(--g1b); padding: 12px; cursor: default; transition: border-color .15s, background-color .15s; }
@@ -150,8 +150,7 @@
   .lnk:hover { background: var(--g2a); color: var(--gff); }
   .lnk.on { color: var(--acc); }
   .lnk.danger { color: #ff8a80; }
-  .ex .sw { width: 38px; height: 22px; border-radius: 11px; margin-left: 6px; }
-  .ex .sw::after { width: 16px; height: 16px; }
+  .ex .sw { margin-left: 6px; }
   .pw-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
   .pw-q { flex: 1; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; background: var(--g14); border: 1px solid var(--g26); color: var(--g77); }
   .pw-q:focus-within { border-color: var(--acc); }
@@ -366,10 +365,14 @@
     <h1>О браузере</h1>
     <div class="lead">&nbsp;</div>
     <div class="card"><div class="about"><img src="logo.svg" alt=""><div><div class="t">Vela</div><div class="s"><span id="ver">Версия …</span> · движок Chromium (Microsoft WebView2)<br>Быстрый и лёгкий браузер, написан на Rust</div></div></div></div>
+    <h2>Поддержка</h2>
+    <div class="card">
+      <div class="opt"><div class="body"><div class="t">Поддержать автора</div><div class="s">Купите подписку WAWE VPN: она работает прямо в Vela и помогает развивать браузер</div></div><button class="btn pri" id="support">Купить подписку</button></div>
+    </div>
     <h2>Обновления</h2>
     <div class="card">
       <div class="opt"><div class="body"><div class="t" id="updT">Обновления</div><div class="s" id="updS">Vela проверяет обновления при запуске</div></div><button class="btn" id="updBtn">Проверить</button></div>
-      <div class="opt"><div class="body"><div class="t">Проверять обновления автоматически</div><div class="s">Сообщать о новой версии при запуске браузера</div></div><div class="sw" data-key="autoUpdate"></div></div>
+      <div class="opt"><div class="body"><div class="t">Автоматическое обновление</div><div class="s">Новая версия скачается сама и установится, когда вы закроете браузер</div></div><div class="sw" data-key="autoUpdate"></div></div>
     </div>
   </section>
 
@@ -769,6 +772,7 @@ invoke('app_version').then((v) => { document.querySelector('aside .ver').textCon
 
 
 invoke('app_version').then((v) => { document.getElementById('ver').textContent = 'Версия ' + v; });
+document.getElementById('support').addEventListener('click', () => window.open('https://t.me/wawevpn_bot?start=src_vela'));
 let updFound = null;
 document.getElementById('updBtn').addEventListener('click', async () => {
   const b = document.getElementById('updBtn'), t = document.getElementById('updT'), s = document.getElementById('updS');

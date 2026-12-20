@@ -35,6 +35,12 @@
   .tile span { max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tile .rm { position: absolute; top: -6px; right: 2px; width: 18px; height: 18px; border-radius: 9px; background: var(--g33); color: var(--gcc); font-size: 11px; display: none; place-items: center; cursor: pointer; }
   .tile:hover .rm { display: grid; }
+  .tile { touch-action: none; -webkit-user-drag: none; user-select: none; }
+  .tiles.moving .tile:not(.held) { transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .tiles.moving .tile { cursor: grabbing; }
+  .tiles.moving .rm { display: none !important; }
+  .tile.held { z-index: 2; }
+  .tile.held i { background: var(--g2e); box-shadow: 0 10px 26px rgba(0,0,0,.4); }
   .add i { color: var(--g77); font-weight: 400; font-size: 22px; }
   .tile i img { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; opacity: 0; transition: opacity .2s; }
   .tile i img.ok { opacity: 1; }
@@ -75,7 +81,7 @@
   <div class="date" id="date"></div>
   <form id="f" action="https://yandex.ru/search/" method="get">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input name="text" id="q" placeholder="Найти в интернете" autofocus autocomplete="off" spellcheck="false">
+    <input name="text" id="q" placeholder="Найти в интернете" autocomplete="off" spellcheck="false">
   </form>
   <div class="tiles" id="tiles"></div>
   <div class="upd" id="upd" hidden>
@@ -161,14 +167,16 @@ function logoInto(ico, url, letter) {
 function drawTiles() {
   const box = document.getElementById('tiles');
   box.replaceChildren();
-  sites.forEach(([name, url], i) => {
+  sites.forEach((site) => {
+    const [name, url] = site;
     const a = document.createElement('a');
-    a.className = 'tile'; a.href = url;
+    a.className = 'tile'; a.href = url; a.draggable = false; a.site = site;
+    a.addEventListener('pointerdown', (e) => holdTile(e, a));
     a.innerHTML = '<i></i><span></span><b class="rm" title="Убрать">✕</b>';
     logoInto(a.querySelector('i'), url, name.trim()[0]?.toUpperCase() || '?');
     a.querySelector('span').textContent = name;
     a.querySelector('.rm').addEventListener('click', (e) => {
-      e.preventDefault(); sites.splice(i, 1); save(); drawTiles();
+      e.preventDefault(); sites = sites.filter((s) => s !== site); save(); drawTiles();
     });
     box.appendChild(a);
   });
@@ -181,6 +189,61 @@ function drawTiles() {
   }
 }
 drawTiles();
+Store.onChange('tiles', () => { sites = Store.get('tiles', DEFAULT); drawTiles(); });
+
+function holdTile(e, el) {
+  if (e.button !== 0 || e.target.closest('.rm')) return;
+  const box = document.getElementById('tiles');
+  const x0 = e.clientX, y0 = e.clientY, left = el.offsetLeft, top = el.offsetTop;
+  let on = false, dx = 0, dy = 0;
+  const place = () => { el.style.transform = `translate(${left + dx - el.offsetLeft}px, ${top + dy - el.offsetTop}px)`; };
+  const shift = (to, after) => {
+    const rest = [...box.querySelectorAll('.tile')].filter((t) => t !== el);
+    const was = rest.map((t) => [t.offsetLeft, t.offsetTop]);
+    if (after) to.after(el); else to.before(el);
+    rest.forEach((t, i) => {
+      const mx = was[i][0] - t.offsetLeft, my = was[i][1] - t.offsetTop;
+      if (!mx && !my) return;
+      t.style.transition = 'none';
+      t.style.transform = `translate(${mx}px, ${my}px)`;
+      void t.offsetWidth;
+      t.style.transition = '';
+      t.style.transform = '';
+    });
+  };
+  const move = (ev) => {
+    dx = ev.clientX - x0; dy = ev.clientY - y0;
+    if (!on) {
+      if (Math.hypot(dx, dy) < 6) return;
+      on = true;
+      el.setPointerCapture(e.pointerId);
+      box.classList.add('moving'); el.classList.add('held');
+    }
+    const cx = left + dx + el.offsetWidth / 2, cy = top + dy + el.offsetHeight / 2;
+    const list = [...box.querySelectorAll('.tile:not(.add)')];
+    const to = list.find((t) => t !== el && Math.abs(cx - t.offsetLeft - t.offsetWidth / 2) < t.offsetWidth / 2 && Math.abs(cy - t.offsetTop - t.offsetHeight / 2) < t.offsetHeight / 2);
+    if (to) shift(to, list.indexOf(to) > list.indexOf(el));
+    place();
+  };
+  const end = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', end);
+    el.removeEventListener('pointercancel', end);
+    if (!on) return;
+    el.addEventListener('click', stop, { capture: true });
+    setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0);
+    el.classList.remove('held');
+    void el.offsetWidth;
+    el.style.transform = '';
+    setTimeout(() => box.classList.remove('moving'), 200);
+    sites = [...box.querySelectorAll('.tile:not(.add)')].map((t) => t.site);
+    save();
+  };
+  const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
 
 const modal = document.getElementById('modal');
 const mUrl = document.getElementById('mUrl'), mName = document.getElementById('mName');

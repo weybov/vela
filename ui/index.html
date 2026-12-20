@@ -275,6 +275,7 @@ function applySettings() {
   invoke('set_zoom_base', { pct: +cfg.zoom || 100 });
   invoke('set_mail', { mail: cfg.mail });
   syncScheme();
+  syncAutoUpdate();
   $('home').hidden = !cfg.showHome;
   updateBar();
   syncTop();
@@ -770,10 +771,16 @@ function closeActive() {
   else closeTab(active);
 }
 
+function focusAddr() {
+  addr.value = '';
+  addr.focus();
+}
+
 async function newTab(url) {
   const id = await invoke('new_tab', { url: url ?? null });
   addTab(id);
   setActive(id);
+  if (url == null) focusAddr();
   return id;
 }
 
@@ -781,6 +788,7 @@ function setActive(id) {
   if (!tabs.has(id)) return;
   const prev = active;
   active = id;
+  if (prev !== id) addr.blur();
   if (prev != null) render(prev);
   render(id);
 }
@@ -981,7 +989,7 @@ function mainMenu() {
     { id: 'fullscreen', label: 'Во весь экран', key: 'F11', icon: 'full' },
     { sep: true },
     { id: 'ext-manage', label: 'Расширения', icon: 'puzzle' },
-    { id: 'devtools', label: 'Инструменты разработчика', key: 'F12', icon: 'code' },
+    { id: 'devtools', label: 'Инструменты разработчика', key: 'F12', icon: 'code', disabled: !t || isHome(t.url) },
     { id: 'settings', label: 'Настройки', icon: 'gear' },
     ...(updInfo ? [{ sep: true }, { id: 'update-install', label: `Обновить Vela до ${updInfo.version}`, icon: 'refresh' }] : []),
   ]);
@@ -1052,7 +1060,15 @@ listen('update-progress', ({ payload: p }) => {
 listen('update-ready', () => {
   overlay('notice', { img: 'logo.svg', title: 'Обновление Vela', text: 'Устанавливаем обновление, Vela перезапустится…', ok: 'Скрыть' }, updBox());
 });
-if (settings().autoUpdate !== false) setTimeout(() => checkUpdates(false), 6000);
+let autoOn = null;
+function syncAutoUpdate() {
+  const on = cfg.autoUpdate !== false;
+  if (!IS_MAIN || on === autoOn) return;
+  const wait = autoOn === null ? 6000 : 0;
+  autoOn = on;
+  invoke('set_auto_update', { on });
+  if (on) setTimeout(async () => { await checkUpdates(false); if (updInfo && autoOn) invoke('update_stage'); }, wait);
+}
 
 const canTr = () => { const t = tabs.get(active); return !!t && /^https?:/.test(t.url || '') && !isApp(t.url); };
 function updateTr() {
@@ -1255,7 +1271,7 @@ listen('dialog', ({ payload: d }) => {
 function nextDialog() {
   if (ovKind || !dialogs.length) return;
   const d = dialogs[0];
-  const perm = d.kind === 'permission', w = perm ? 400 : 440;
+  const perm = d.kind === 'permission' || d.kind === 'launch', w = perm ? 400 : 440;
   overlay('dialog', { dialog: d, host: hostOf(d.uri) || 'Страница' },
     { x: perm ? 12 : (innerWidth - w) / 2, y: topH() + 14, w, h: d.kind === 'prompt' ? 210 : 160, focus: true });
 }
@@ -1454,7 +1470,7 @@ $('reload').onclick = () => {
   setTimeout(() => r.classList.remove('turn'), 520);
   invoke('history', { id: active, step: 0 });
 };
-$('home').onclick = () => invoke('go_home', { id: active });
+$('home').onclick = async () => { await invoke('go_home', { id: active }); focusAddr(); };
 $('star').onclick = (e) => toggle($('star'), toggleBookmark, e);
 $('menu').onclick = (e) => toggle($('menu'), mainMenu, e);
 $('dl').onclick = (e) => toggle($('dl'), () => showDownloads(), e);

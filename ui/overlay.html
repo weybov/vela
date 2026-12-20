@@ -425,11 +425,13 @@ const PERMS = {
   windows: ["Управлять окнами на экранах", "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 9h18\"/>"],
   other: ["Получить дополнительный доступ", "<path d=\"M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z\"/>"],
 };
+const LAUNCH_ICON = "<path d=\"M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5\"/>";
 function renderPermission(p) {
-  const d = dialog, [what, ico] = PERMS[d.message] || PERMS.other;
+  const d = dialog, run = d.kind === "launch";
+  const [what, ico] = run ? [`Открыть приложение ${d.message}`, LAUNCH_ICON] : PERMS[d.message] || PERMS.other;
   root.innerHTML = `<div class="pm"><div class="pm-h"><img alt=""><span></span><button class="hb" id="pmX" title="Закрыть">${icon("x", 15)}</button></div>` +
     `<div class="pm-what"><i><svg class="i" viewBox="0 0 24 24" width="18" height="18">${ico}</svg></i><span></span></div>` +
-    `<div class="btns"><button class="btn" id="pmNo">Блокировать</button><button class="btn" id="pmOnce">Только сейчас</button><button class="btn pri" id="pmOk">Разрешить</button></div></div>`;
+    `<div class="btns"><button class="btn" id="pmNo">${run ? "Отмена" : "Блокировать"}</button><button class="btn" id="${run ? "pmOk" : "pmOnce"}">${run ? "Всегда открывать" : "Только сейчас"}</button><button class="btn pri" id="${run ? "pmOnce" : "pmOk"}">${run ? "Открыть" : "Разрешить"}</button></div></div>`;
   const fav = root.querySelector(".pm-h img");
   fav.src = favService(p.host); fav.onerror = () => fav.remove();
   root.querySelector(".pm-h span").textContent = `Сайт ${p.host} хочет`;
@@ -444,7 +446,7 @@ function renderPermission(p) {
 function renderDialog(p) {
   dialog = p.dialog;
   const d = dialog;
-  if (d.kind === "permission") return renderPermission(p);
+  if (d.kind === "permission" || d.kind === "launch") return renderPermission(p);
   const titles = { alert: 'сообщает', confirm: 'спрашивает', prompt: 'просит ввести', beforeunload: '' };
   const msg = d.kind === 'beforeunload' ? 'Покинуть сайт? Внесённые изменения могут не сохраниться.' : d.message;
   root.innerHTML = `<div class="dg"><div class="host"><img alt=""><span></span></div><div class="msg"></div>` +
