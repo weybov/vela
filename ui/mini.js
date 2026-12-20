@@ -69,6 +69,23 @@
     if (!raf) raf = requestAnimationFrame(placeHover);
   }, { passive: true, capture: true });
   document.addEventListener('mouseleave', () => { if (hoverHost && !mini) hoverHost.style.display = 'none'; });
+  let flashT = 0;
+  document.addEventListener('play', (e) => {
+    const v = e.target;
+    if (mini || !(v instanceof HTMLVideoElement) || v.muted && !v.controls && v.loop) return;
+    setTimeout(() => {
+      if (mini || !usable(v)) return;
+      const r = v.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      const h = hoverButton();
+      hoverVideo = v;
+      h.style.display = 'block';
+      h.style.left = Math.max(8, r.left + r.width / 2 - 62) + 'px';
+      h.style.top = Math.max(8, r.top + 14) + 'px';
+      clearTimeout(flashT);
+      flashT = setTimeout(() => { if (!mini) placeHover(); }, 4000);
+    }, 300);
+  }, true);
 
   function open(v) {
     video = v;

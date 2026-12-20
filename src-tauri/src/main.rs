@@ -56,6 +56,9 @@ struct Win {
     overlay: (f64, f64, f64),
     f11: bool,
     page_full: Option<u32>,
+    split: Vec<u32>,
+    ratios: Vec<f64>,
+    side: bool,
 }
 
 impl Win {
@@ -134,6 +137,15 @@ impl Tabs {
     }
     fn is_active(&self, id: u32) -> bool {
         self.owner.get(&id).is_some_and(|w| self.active_in(w) == Some(id))
+    }
+    fn split_shown(&self, w: &str) -> Vec<u32> {
+        match self.wins.get(w) {
+            Some(x) if x.page_full.is_none() && x.split.len() >= 2 && x.active.is_some_and(|a| x.split.contains(&a)) => x.split.clone(),
+            _ => Vec::new(),
+        }
+    }
+    fn in_split(&self, id: u32) -> bool {
+        self.owner.get(&id).and_then(|w| self.wins.get(w)).is_some_and(|x| x.split.contains(&id))
     }
 }
 
@@ -268,11 +280,13 @@ fn resolve(app: &AppHandle, input: &str) -> Url {
 fn content_rect(app: &AppHandle, win: &Window) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let scale = win.scale_factor().unwrap_or(1.0);
     let size = win.inner_size().unwrap_or_default();
-    let top = {
+    let (top, side) = {
         let t = state(app);
-        if t.wins.get(win.label()).is_some_and(|w| w.full()) { 0 } else { (t.top_in(win.label()) * scale).round() as u32 }
+        let full = t.wins.get(win.label()).is_some_and(|w| w.full());
+        let side = !full && t.wins.get(win.label()).is_some_and(|w| w.side);
+        (if full { 0 } else { (t.top_in(win.label()) * scale).round() as u32 }, if side { (SIDE_W * scale).round() as u32 } else { 0 })
     };
-    (PhysicalPosition::new(0, top as i32), PhysicalSize::new(size.width, size.height.saturating_sub(top)))
+    (PhysicalPosition::new(0, top as i32), PhysicalSize::new(size.width.saturating_sub(side).max(1), size.height.saturating_sub(top)))
 }
 
 fn layout(app: &AppHandle, w: &str) {
@@ -294,10 +308,236 @@ fn layout(app: &AppHandle, w: &str) {
         #[cfg(windows)]
         native::raise(&wv, 0, 0, 0);
     }
+    let (shown, ratios, side) = {
+        let t = state(app);
+        let x = t.wins.get(w);
+        (t.split_shown(w), x.map(|x| x.ratios.clone()).unwrap_or_default(), x.is_some_and(|x| x.side && !x.full()))
+    };
+    if let Some(sv) = app.get_webview(&side_label(w)) {
+        if side {
+            let (p, s) = content_rect(app, &win);
+            let sw = (SIDE_W * scale).round() as u32;
+            let _ = sv.set_position(PhysicalPosition::new(size.width.saturating_sub(sw) as i32, p.y));
+            let _ = sv.set_size(PhysicalSize::new(sw, s.height));
+            let _ = sv.show();
+        } else {
+            let _ = sv.hide();
+        }
+    }
+    if shown.len() >= 2 {
+        for (id, (p, s)) in shown.iter().zip(split_rects(app, &win, &ratios, shown.len())) {
+            if let Some(view) = app.get_webview(&label(*id)) {
+                let _ = view.set_position(p);
+                let _ = view.set_size(s);
+                let _ = view.show();
+            }
+        }
+        return;
+    }
     let (pos, sz) = content_rect(app, &win);
     if let Some(view) = active.and_then(|id| app.get_webview(&label(id))) {
         let _ = view.set_position(pos);
         let _ = view.set_size(sz);
+    }
+}
+
+const SPLIT_GAP: f64 = 6.0;
+const SIDE_W: f64 = 400.0;
+
+fn side_label(w: &str) -> String {
+    format!("side-{w}")
+}
+
+#[tauri::command]
+async fn side_toggle(app: AppHandle, webview: tauri::Webview) -> bool {
+    let w = if webview.label().starts_with("side-") { webview.label()["side-".len()..].to_string() } else { win_of(&webview) };
+    let Some(win) = app.get_window(&w) else { return false };
+    let on = {
+        let mut t = state(&app);
+        let x = t.win(&w);
+        x.side = !x.side;
+        x.side
+    };
+    if on && app.get_webview(&side_label(&w)).is_none() {
+        let bg = state(&app).bg;
+        let builder = WebviewBuilder::new(side_label(&w), WebviewUrl::App("tpanel.html".into()))
+            .additional_browser_args(browser_args())
+            .browser_extensions_enabled(true)
+            .background_color(bg);
+        if let Ok(view) = win.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(SIDE_W, 400.0)) {
+            let _ = view.hide();
+        }
+    }
+    layout(&app, &w);
+    if on {
+        if let Some(sv) = app.get_webview(&side_label(&w)) {
+            let _ = sv.set_focus();
+            let _ = sv.eval("window.__sideFocus && window.__sideFocus()");
+        }
+    } else {
+        let active = state(&app).active_in(&w);
+        if let Some(v) = active.and_then(|id| app.get_webview(&label(id))) {
+            let _ = v.set_focus();
+        }
+    }
+    let _ = app.emit_to(ui_label(&w).as_str(), "side", on);
+    on
+}
+
+fn split_rects(app: &AppHandle, win: &Window, ratios: &[f64], n: usize) -> Vec<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+    let (pos, size) = content_rect(app, win);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let gap = (SPLIT_GAP * scale).round() as i32;
+    let width = size.width as i32;
+    let total = (width - gap * (n as i32 - 1)).max(n as i32) as f64;
+    let mut x = 0;
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let r = ratios.get(i).copied().unwrap_or(1.0 / n as f64);
+        let w = if i + 1 == n { (width - x).max(1) } else { (total * r).round().max(1.0) as i32 };
+        out.push((PhysicalPosition::new(pos.x + x, pos.y), PhysicalSize::new(w as u32, size.height)));
+        x += w + gap;
+    }
+    out
+}
+
+fn emit_split(app: &AppHandle, w: &str) {
+    let (ids, ratios) = {
+        let t = state(app);
+        t.wins.get(w).map(|x| (x.split.clone(), x.ratios.clone())).unwrap_or_default()
+    };
+    let _ = app.emit_to(ui_label(w).as_str(), "split", serde_json::json!({ "ids": ids, "ratios": ratios }));
+}
+
+fn hide_tabs(app: &AppHandle, ids: &[u32]) {
+    let now = std::time::Instant::now();
+    for id in ids {
+        state(app).hidden_at.insert(*id, now);
+        if let Some(view) = app.get_webview(&label(*id)) {
+            let _ = view.hide();
+            #[cfg(windows)]
+            native::set_memory_low(&view, true);
+        }
+    }
+}
+
+fn split_drop(app: &AppHandle, id: u32) -> Option<u32> {
+    let w = owner(app, id)?;
+    let (hide, mate) = {
+        let mut t = state(app);
+        let before = t.split_shown(&w);
+        let win = t.win(&w);
+        let pos = win.split.iter().position(|x| *x == id)?;
+        win.split.remove(pos);
+        if win.ratios.len() > pos {
+            win.ratios.remove(pos);
+        }
+        let mate = win.split.first().copied();
+        if win.split.len() < 2 {
+            win.split.clear();
+            win.ratios.clear();
+        } else {
+            let sum: f64 = win.ratios.iter().sum();
+            win.ratios.iter_mut().for_each(|r| *r /= sum);
+        }
+        let active = win.active;
+        let after = t.split_shown(&w);
+        let hide: Vec<u32> = before.into_iter().filter(|x| *x != id && Some(*x) != active && !after.contains(x) && Some(*x) != mate).collect();
+        (hide, mate)
+    };
+    hide_tabs(app, &hide);
+    emit_split(app, &w);
+    layout(app, &w);
+    mate
+}
+
+fn split_clear(app: &AppHandle, w: &str) {
+    let hide = {
+        let mut t = state(app);
+        let before = t.split_shown(w);
+        let win = t.win(w);
+        win.split.clear();
+        win.ratios.clear();
+        let active = win.active;
+        before.into_iter().filter(|x| Some(*x) != active).collect::<Vec<_>>()
+    };
+    hide_tabs(app, &hide);
+    emit_split(app, w);
+    layout(app, w);
+}
+
+#[tauri::command]
+async fn split_set(app: AppHandle, webview: tauri::Webview, ids: Vec<u32>, ratios: Option<Vec<f64>>) {
+    let w = win_of(&webview);
+    let focus = {
+        let mut t = state(&app);
+        let mut list: Vec<u32> = Vec::new();
+        for id in ids {
+            if t.owner.get(&id).is_some_and(|o| *o == w) && !t.minis.contains(&id) && !list.contains(&id) && list.len() < 4 {
+                list.push(id);
+            }
+        }
+        if list.len() < 2 {
+            None
+        } else {
+            let n = list.len();
+            let ratios = ratios
+                .filter(|r| r.len() == n && r.iter().all(|x| x.is_finite() && *x > 0.05))
+                .map(|r| {
+                    let sum: f64 = r.iter().sum();
+                    r.into_iter().map(|x| x / sum).collect()
+                })
+                .unwrap_or_else(|| vec![1.0 / n as f64; n]);
+            let win = t.win(&w);
+            let focus = win.active.filter(|a| list.contains(a)).unwrap_or(list[0]);
+            win.split = list;
+            win.ratios = ratios;
+            Some(focus)
+        }
+    };
+    match focus {
+        Some(id) => {
+            emit_split(&app, &w);
+            activate_tab(&app, id);
+            layout(&app, &w);
+        }
+        None => split_clear(&app, &w),
+    }
+}
+
+#[tauri::command]
+async fn split_ratios(app: AppHandle, webview: tauri::Webview, ratios: Vec<f64>) {
+    let w = win_of(&webview);
+    {
+        let mut t = state(&app);
+        let win = t.win(&w);
+        if ratios.len() != win.split.len() || ratios.iter().any(|x| !x.is_finite() || *x <= 0.05) {
+            return;
+        }
+        let sum: f64 = ratios.iter().sum();
+        win.ratios = ratios.into_iter().map(|x| x / sum).collect();
+    }
+    layout(&app, &w);
+}
+
+#[tauri::command]
+async fn split_exit(app: AppHandle, webview: tauri::Webview) {
+    split_clear(&app, &win_of(&webview));
+}
+
+pub fn on_tab_focus(app: &AppHandle, id: u32) {
+    let Some(w) = owner(app, id) else { return };
+    let hit = {
+        let mut t = state(app);
+        if t.split_shown(&w).contains(&id) && t.active_in(&w) != Some(id) {
+            t.win(&w).active = Some(id);
+            true
+        } else {
+            false
+        }
+    };
+    if hit {
+        let _ = app.emit_to(ui_label(&w).as_str(), "tab-activated", id);
     }
 }
 
@@ -730,8 +970,56 @@ fn open_popup(app: &AppHandle, features: tauri::webview::NewWindowFeatures) -> O
                 }
             });
         });
+        let (a, label) = (app.clone(), win.label().to_string());
+        native::on_launch(win.as_ref(), app.clone(), 0x8000_0000 | n, move |info| {
+            let (a, label) = (a.clone(), label.clone());
+            tauri::async_runtime::spawn(async move { show_launch(&a, &label, info) });
+        });
     }
     Some(win)
+}
+
+fn show_launch(app: &AppHandle, popup: &str, info: DialogInfo) {
+    let Some(win) = app.get_window(popup) else { return };
+    let mut url = app_url(app, "launch.html").unwrap_or_else(|| "about:blank".parse().unwrap());
+    url.query_pairs_mut()
+        .append_pair("id", &info.id.to_string())
+        .append_pair("name", &info.message)
+        .append_pair("site", &info.uri);
+    let label = format!("launch-{popup}");
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let size = win.inner_size().unwrap_or_default().to_logical::<f64>(scale);
+    let w = 400f64.min(size.width - 16.0);
+    let pos = LogicalPosition::new(((size.width - w) / 2.0).max(8.0), 10.0);
+    if let Some(old) = app.get_webview(&label) {
+        let _ = old.set_position(pos);
+        let _ = old.navigate(url);
+        let _ = old.show();
+        let _ = old.set_focus();
+        return;
+    }
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
+        .additional_browser_args(browser_args())
+        .browser_extensions_enabled(true)
+        .background_color(tauri::window::Color(28, 28, 28, 255));
+    if let Ok(view) = win.add_child(builder, pos, LogicalSize::new(w, 188.0)) {
+        #[cfg(windows)]
+        native::raise(&view, (w * scale).round() as i32, (188.0 * scale).round() as i32, (12.0 * scale) as i32);
+        let _ = view.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn launch_reply(app: AppHandle, webview: tauri::Webview, id: u32, ok: bool, mode: String) {
+    if !webview.label().starts_with("launch-") {
+        return;
+    }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || native::dialog_reply(&a, id, ok, Some(mode)));
+    let _ = webview.hide();
+    if let Some(p) = app.get_webview_window(webview.window().label()) {
+        let _ = p.set_focus();
+    }
 }
 
 fn activate_tab(app: &AppHandle, id: u32) {
@@ -740,6 +1028,7 @@ fn activate_tab(app: &AppHandle, id: u32) {
         return;
     }
     let Some(w) = owner(app, id) else { return };
+    let before = state(app).split_shown(&w);
     let prev = {
         let mut t = state(app);
         let win = t.win(&w);
@@ -779,17 +1068,39 @@ fn activate_tab(app: &AppHandle, id: u32) {
         snapshot(app, prev);
     }
     let Some(window) = app.get_window(&w) else { return };
+    let after = {
+        let mut t = state(app);
+        let after = t.split_shown(&w);
+        for x in &after {
+            t.hidden_at.remove(x);
+        }
+        after
+    };
+    if after.is_empty() {
+        if let Some(view) = app.get_webview(&label(id)) {
+            let (pos, size) = content_rect(app, &window);
+            let _ = view.set_position(pos);
+            let _ = view.set_size(size);
+            let _ = view.show();
+        }
+    } else {
+        layout(app, &w);
+        #[cfg(windows)]
+        for x in &after {
+            if let Some(view) = app.get_webview(&label(*x)) {
+                native::set_memory_low(&view, false);
+            }
+        }
+    }
     if let Some(view) = app.get_webview(&label(id)) {
-        let (pos, size) = content_rect(app, &window);
-        let _ = view.set_position(pos);
-        let _ = view.set_size(size);
-        let _ = view.show();
         #[cfg(windows)]
         native::set_memory_low(&view, false);
         let _ = view.set_focus();
     }
-    if let Some(prev) = prev.filter(|p| *p != id) {
-        if let Some(view) = app.get_webview(&label(prev)) {
+    let mut gone: Vec<u32> = before.into_iter().chain(prev).filter(|x| *x != id && !after.contains(x)).collect();
+    gone.dedup();
+    for x in gone {
+        if let Some(view) = app.get_webview(&label(x)) {
             let _ = view.hide();
             #[cfg(windows)]
             native::set_memory_low(&view, true);
@@ -822,6 +1133,7 @@ async fn activate(app: AppHandle, id: u32) {
 
 #[tauri::command]
 async fn close_tab(app: AppHandle, id: u32) {
+    let mate = split_drop(&app, id);
     if state(&app).minis.remove(&id) {
         if let Some(v) = app.get_webview(&label(id)) {
             let _ = v.close();
@@ -862,7 +1174,7 @@ async fn close_tab(app: AppHandle, id: u32) {
         }
         return;
     }
-    let next = if last { create_tab(&app, &w, None).ok() } else { next };
+    let next = if last { create_tab(&app, &w, None).ok() } else { next.map(|n| mate.filter(|m| *m != id).unwrap_or(n)) };
     if let Some(n) = next {
         activate_tab(&app, n);
     }
@@ -1082,6 +1394,7 @@ fn mini_open(app: &AppHandle, id: u32) {
     if state(app).minis.contains(&id) || app.get_webview(&label(id)).is_none() {
         return;
     }
+    split_drop(app, id);
     let Some(src) = app.get_window(&w) else { return };
     let (mw, mh) = (480.0, 270.0);
     let (x, y) = src
@@ -1384,6 +1697,10 @@ fn valid_lang(l: &str) -> bool {
 }
 
 fn translate(texts: &[String], to: &str) -> Option<(Vec<String>, String)> {
+    translate_from(texts, "auto", to)
+}
+
+fn translate_from(texts: &[String], from: &str, to: &str) -> Option<(Vec<String>, String)> {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     let agent = AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
@@ -1405,7 +1722,7 @@ fn translate(texts: &[String], to: &str) -> Option<(Vec<String>, String)> {
         let mut resp = agent
             .post("https://translate.googleapis.com/translate_a/t")
             .query("client", "gtx")
-            .query("sl", "auto")
+            .query("sl", from)
             .query("tl", to)
             .query("dt", "t")
             .send_form(form)
@@ -1437,6 +1754,17 @@ fn translate(texts: &[String], to: &str) -> Option<(Vec<String>, String)> {
         i = j;
     }
     Some((out, lang))
+}
+
+#[tauri::command]
+async fn translate_text(text: String, to: String, from: Option<String>) -> Option<(String, String)> {
+    let from = from.filter(|f| valid_lang(f)).unwrap_or_else(|| "auto".into());
+    if !valid_lang(&to) || text.trim().is_empty() || text.len() > 5000 {
+        return None;
+    }
+    let esc = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let (mut out, from) = tauri::async_runtime::spawn_blocking(move || translate_from(&[esc], &from, &to)).await.ok().flatten()?;
+    Some((out.pop()?, from))
 }
 
 fn on_translate_msg(app: &AppHandle, tab: u32, json: String) {
@@ -1487,8 +1815,8 @@ async fn set_translate(app: AppHandle, lang: String, sel: bool, ui: String) {
 }
 
 #[tauri::command]
-async fn translate_page(app: AppHandle, id: u32, on: bool) {
-    let lang = state(&app).tr_lang.clone();
+async fn translate_page(app: AppHandle, id: u32, on: bool, lang: Option<String>) {
+    let lang = lang.filter(|l| valid_lang(l)).unwrap_or_else(|| state(&app).tr_lang.clone());
     let script = if on {
         format!("window.__velaTranslatePage && window.__velaTranslatePage({})", serde_json::json!(lang))
     } else {
@@ -1517,6 +1845,7 @@ async fn set_theme_bg(app: AppHandle, rgb: [u8; 3], panel: [u8; 3]) {
         if let Some(win) = app.get_window(&w) { let _ = win.set_background_color(Some(c)); }
         if let Some(ui) = app.get_webview(&ui_label(&w)) { let _ = ui.set_background_color(Some(p)); }
         if let Some(ov) = app.get_webview(&ov_label(&w)) { let _ = ov.set_background_color(Some(p)); }
+        if let Some(sv) = app.get_webview(&side_label(&w)) { let _ = sv.set_background_color(Some(c)); }
     }
 }
 
@@ -2013,7 +2342,7 @@ fn sleep_idle_tabs(app: &AppHandle) {
             .owner
             .keys()
             .copied()
-            .filter(|id| !t.is_active(*id) && !t.asleep.contains_key(id) && !t.devtools.get(id).is_some_and(|h| native::is_window(*h)) && !t.minis.contains(id))
+            .filter(|id| !t.is_active(*id) && !t.in_split(*id) && !t.asleep.contains_key(id) && !t.devtools.get(id).is_some_and(|h| native::is_window(*h)) && !t.minis.contains(id))
             .filter(|id| t.hidden_at.get(id).is_some_and(|h| h.elapsed() >= Duration::from_secs(t.sleep_mins * 60)))
             .collect();
         (t.sleep_mins, list)
@@ -2218,6 +2547,7 @@ fn move_tab(app: &AppHandle, id: u32, to: &str) -> bool {
     if from == to {
         return false;
     }
+    split_drop(app, id);
     let Some(target) = app.get_window(to) else { return false };
     let (next, empty) = {
         let mut t = state(app);
@@ -2436,7 +2766,7 @@ fn main() {
             ext_install, ext_list, ext_toggle, ext_uninstall, ext_popup, ext_popup_hide,
             set_translate, translate_page, set_theme_bg,
             vpn_fetch, vpn_ping, vpn_connect, vpn_disconnect, vpn_status,
-            app_version, update_check, update_status, update_install, update_stage, set_auto_update,
+            app_version, update_check, update_status, update_install, update_stage, set_auto_update, launch_reply, split_set, split_ratios, split_exit, translate_text, side_toggle,
             pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
             import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep,
             toggle_fullscreen, tab_zoom, set_zoom_base, tab_mute, set_color_scheme, vpn_traffic,

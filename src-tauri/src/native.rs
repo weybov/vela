@@ -84,6 +84,13 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
         let controller = pv.controller();
         let mut token = 0i64;
 
+        let app_focus = app.clone();
+        let got = FocusChangedEventHandler::create(Box::new(move |_, _| {
+            crate::on_tab_focus(&app_focus, id);
+            Ok(())
+        }));
+        let _ = controller.add_GotFocus(&got, &mut token);
+
         if let Ok(core) = controller.CoreWebView2() {
             let app_msg = app.clone();
             let msg = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
@@ -287,41 +294,8 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
         }));
         let _ = core.add_PermissionRequested(&perms, &mut token);
 
-        if let Ok(c18) = core.cast::<ICoreWebView2_18>() {
-            let app_ext = app.clone();
-            let launching = LaunchingExternalUriSchemeEventHandler::create(Box::new(move |sender, args| {
-                let Some(args) = args else { return Ok(()) };
-                args.SetCancel(true)?;
-                let mut p = PWSTR::null();
-                args.Uri(&mut p)?;
-                let uri = take_pwstr(p);
-                let mut p = PWSTR::null();
-                args.InitiatingOrigin(&mut p)?;
-                let mut origin = take_pwstr(p);
-                if !origin.starts_with("http") {
-                    origin = sender.and_then(|s| source(&s)).unwrap_or_default();
-                }
-                let Some(scheme) = crate::launch::scheme(&uri) else { return Ok(()) };
-                let Some(name) = crate::launch::app_name(&scheme) else { return Ok(()) };
-                let site = tauri::Url::parse(&origin).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
-                let key = format!("{site} {scheme}");
-                if crate::launch::allowed(&app_ext, &key) {
-                    crate::launch::open(&uri);
-                    return Ok(());
-                }
-                if LAUNCHES.with(|d| d.borrow().values().any(|(t, ..)| *t == id)) {
-                    return Ok(());
-                }
-                let dialog_id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-                LAUNCHES.with(|d| d.borrow_mut().insert(dialog_id, (id, uri, key)));
-                crate::on_dialog(
-                    &app_ext,
-                    DialogInfo { id: dialog_id, tab: id, kind: "launch", message: name, default_text: String::new(), uri: origin },
-                );
-                Ok(())
-            }));
-            let _ = c18.add_LaunchingExternalUriScheme(&launching, &mut token);
-        }
+        let app_ext = app.clone();
+        watch_launches(&core, app.clone(), id, move |info| crate::on_dialog(&app_ext, info));
 
         if let Ok(c4) = core.cast::<ICoreWebView2_4>() {
             let app_dl = app.clone();
@@ -422,6 +396,48 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
             let _ = c4.add_DownloadStarting(&downloads, &mut token);
         }
     });
+}
+
+pub fn on_launch(view: &Webview, app: AppHandle, owner: u32, deliver: impl Fn(DialogInfo) + Send + 'static) {
+    let _ = view.with_webview(move |pv| unsafe {
+        if let Ok(core) = pv.controller().CoreWebView2() {
+            watch_launches(&core, app, owner, deliver);
+        }
+    });
+}
+
+unsafe fn watch_launches(core: &ICoreWebView2, app: AppHandle, owner: u32, deliver: impl Fn(DialogInfo) + 'static) {
+    let Ok(c18) = core.cast::<ICoreWebView2_18>() else { return };
+    let mut token = 0i64;
+    let launching = LaunchingExternalUriSchemeEventHandler::create(Box::new(move |sender, args| {
+        let Some(args) = args else { return Ok(()) };
+        args.SetCancel(true)?;
+        let mut p = PWSTR::null();
+        args.Uri(&mut p)?;
+        let uri = take_pwstr(p);
+        let mut p = PWSTR::null();
+        args.InitiatingOrigin(&mut p)?;
+        let mut origin = take_pwstr(p);
+        if !origin.starts_with("http") {
+            origin = sender.and_then(|s| source(&s)).unwrap_or_default();
+        }
+        let Some(scheme) = crate::launch::scheme(&uri) else { return Ok(()) };
+        let Some(name) = crate::launch::app_name(&scheme) else { return Ok(()) };
+        let site = tauri::Url::parse(&origin).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+        let key = format!("{site} {scheme}");
+        if crate::launch::allowed(&app, &key) {
+            crate::launch::open(&uri);
+            return Ok(());
+        }
+        if LAUNCHES.with(|d| d.borrow().values().any(|(t, ..)| *t == owner)) {
+            return Ok(());
+        }
+        let dialog_id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        LAUNCHES.with(|d| d.borrow_mut().insert(dialog_id, (owner, uri, key)));
+        deliver(DialogInfo { id: dialog_id, tab: owner, kind: "launch", message: name, default_text: String::new(), uri: origin });
+        Ok(())
+    }));
+    let _ = c18.add_LaunchingExternalUriScheme(&launching, &mut token);
 }
 
 unsafe fn source(core: &ICoreWebView2) -> Option<String> {

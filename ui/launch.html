@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Vela</title>
+<link rel="stylesheet" href="vela.css">
+<script src="store.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; background: var(--g1c); color: var(--gee); user-select: none; }
+  body { border: 1px solid var(--g2f); border-radius: 12px; }
+  svg.i { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .pm { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 14px; animation: in .18s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
+  .pm-h { display: flex; align-items: center; gap: 10px; }
+  .pm-h img { width: 20px; height: 20px; border-radius: 5px; flex: none; }
+  .pm-h span { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--gaa); background: none; border: 0; }
+  .hb:hover { background: var(--g2a); color: var(--gff); }
+  .pm-what { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--g24); font-size: 13.5px; color: var(--gdd); }
+  .pm-what i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--acc-a); color: var(--acc); flex: none; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .btn { height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g26); color: var(--gee); font-size: 13px; white-space: nowrap; }
+  .btn:hover { background: var(--g2e); }
+  .btn.pri { background: var(--gff); color: var(--g11); border-color: var(--gff); font-weight: 600; }
+  .btn.pri:hover { background: var(--ge6); }
+  .btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="pm">
+  <div class="pm-h"><img alt="" id="fav"><span id="who"></span><button class="hb" id="x" title="Закрыть"><svg class="i" viewBox="0 0 24 24" width="15" height="15"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div class="pm-what"><i><svg class="i" viewBox="0 0 24 24" width="18" height="18"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></i><span id="what"></span></div>
+  <div class="btns"><button class="btn" id="no">Отмена</button><button class="btn" id="always">Всегда открывать</button><button class="btn pri" id="ok">Открыть</button></div>
+</div>
+<script>
+const p = new URLSearchParams(location.search);
+const id = +p.get('id');
+let host = '';
+try { host = new URL(p.get('site')).host; } catch {}
+document.getElementById('who').textContent = `Сайт ${host || 'страница'} хочет`;
+document.getElementById('what').textContent = `Открыть приложение ${p.get('name') || ''}`;
+const fav = document.getElementById('fav');
+if (host) { fav.src = favService(host); fav.onerror = () => fav.remove(); } else fav.remove();
+const reply = (ok, mode) => window.__TAURI__.core.invoke('launch_reply', { id, ok, mode });
+document.getElementById('no').onclick = () => reply(false, 'once');
+document.getElementById('x').onclick = () => reply(false, 'once');
+document.getElementById('always').onclick = () => reply(true, 'always');
+document.getElementById('ok').onclick = () => reply(true, 'once');
+addEventListener('keydown', (e) => { if (e.key === 'Escape') reply(false, 'once'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<meta charset="utf-8">
+<title>Переводчик</title>
+<link rel="stylesheet" href="vela.css">
+<script src="store.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; background: var(--g11); color: var(--gee); }
+  body { display: flex; flex-direction: column; border-left: 1px solid var(--g22); user-select: none; }
+  svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; }
+  .hd { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; }
+  .hd .logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--acc-a); color: var(--acc); }
+  .hd b { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -.2px; }
+  .hb { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--g99); background: none; border: 0; transition: background-color .12s, color .12s; }
+  .hb:hover { background: var(--g22); color: var(--gff); }
+  .hb:disabled { opacity: .35; pointer-events: none; }
+  .langs { flex: none; display: grid; grid-template-columns: 1fr 36px 1fr; align-items: center; gap: 6px; padding: 2px 14px 12px; }
+  .lb { height: 38px; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 13px; border-radius: 11px; border: 1px solid var(--g22); background: var(--g16); color: var(--gee); font-size: 13.5px; transition: background-color .12s, border-color .12s; }
+  .lb:hover { background: var(--g1d); }
+  .lb.open { border-color: var(--acc); }
+  .lb span { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .lb small { color: var(--acc); font-size: 11px; }
+  .lb .chev { width: 14px; height: 14px; color: var(--g77); transition: transform .15s; }
+  .lb.open .chev { transform: rotate(180deg); }
+  #swap { width: 36px; height: 36px; border-radius: 50%; }
+  #swap svg { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+  #swap.turn svg { transform: rotate(180deg); }
+  .work { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; }
+  .card { border-radius: 16px; border: 1px solid var(--g22); background: var(--g16); display: flex; flex-direction: column; min-height: 0; transition: border-color .15s; }
+  .src { flex: 1 1 48%; }
+  .src:focus-within { border-color: var(--g3a); }
+  .dst { flex: 1 1 52%; background: var(--g19); }
+  textarea, .out { flex: 1; min-height: 0; width: 100%; padding: 14px 16px 6px; font: inherit; font-size: 16px; line-height: 1.55; color: var(--gee); }
+  textarea { background: none; border: 0; outline: 0; resize: none; user-select: text; }
+  textarea::placeholder { color: var(--g5e); }
+  .out { overflow-y: auto; white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .out .ph { color: var(--g55); }
+  .out.busy { opacity: .55; transition: opacity .2s; }
+  .ft { flex: none; height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 16px; }
+  .ft .cnt { flex: 1; font-size: 11.5px; color: var(--g66); font-variant-numeric: tabular-nums; }
+  .ft .cnt.over { color: #ff8a80; }
+  .ft .note { flex: 1; font-size: 11.5px; color: var(--g77); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar { height: 2px; margin: 0 16px; border-radius: 1px; overflow: hidden; background: transparent; }
+  .bar i { display: block; height: 100%; width: 30%; background: var(--acc); border-radius: 1px; animation: run 1s ease-in-out infinite; visibility: hidden; }
+  .bar.on i { visibility: visible; }
+  @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  .pick { position: absolute; left: 14px; right: 14px; top: 98px; bottom: 14px; z-index: 5; border-radius: 16px; border: 1px solid var(--g2c); background: var(--g1a); box-shadow: 0 18px 50px rgba(0,0,0,.45); display: flex; flex-direction: column; animation: pin .16s cubic-bezier(.2,.8,.2,1); }
+  .pick[hidden] { display: none; }
+  @keyframes pin { from { opacity: 0; transform: translateY(-6px); } }
+  .pick .sq { flex: none; margin: 10px; height: 38px; display: flex; align-items: center; gap: 9px; padding: 0 12px; border-radius: 10px; background: var(--g11); border: 1px solid var(--g26); color: var(--g77); }
+  .pick .sq:focus-within { border-color: var(--g44); }
+  .pick input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--gee); font: inherit; font-size: 13.5px; }
+  .pick .list { flex: 1; overflow-y: auto; padding: 0 6px 8px; }
+  .pick h6 { font-size: 11px; font-weight: 600; color: var(--g77); text-transform: uppercase; letter-spacing: .9px; padding: 10px 10px 6px; }
+  .pick .it { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--gdd); font-size: 13.5px; text-align: left; }
+  .pick .it:hover, .pick .it.hl { background: var(--g26); color: var(--gff); }
+  .pick .it .nat { margin-left: auto; color: var(--g77); font-size: 12px; }
+  .pick .it.on { color: var(--acc); }
+  .pick .it .ck { width: 16px; color: var(--acc); }
+  .pick .none { padding: 24px 10px; text-align: center; color: var(--g77); font-size: 13px; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 10px); background: var(--gee); color: var(--g11); font-size: 12.5px; font-weight: 600; padding: 8px 14px; border-radius: 9px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="hd">
+  <div class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/></svg></div>
+  <b>Переводчик</b>
+  <button class="hb" id="close" title="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+</div>
+<div class="langs">
+  <button class="lb" id="from"><span></span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button class="hb" id="swap" title="Поменять языки местами"><svg class="i" viewBox="0 0 24 24"><path d="M7 8h13M16 4l4 4-4 4M17 16H4M8 20l-4-4 4-4"/></svg></button>
+  <button class="lb" id="to"><span></span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+</div>
+<div class="work">
+  <div class="card src">
+    <textarea id="text" placeholder="Введите текст" spellcheck="false" maxlength="5000"></textarea>
+    <div class="ft">
+      <span class="cnt" id="cnt">0 / 5000</span>
+      <button class="hb" id="paste" title="Вставить из буфера"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h4"/></svg></button>
+      <button class="hb" id="clear" title="Очистить" disabled><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    </div>
+  </div>
+  <div class="card dst">
+    <div class="bar" id="bar"><i></i></div>
+    <div class="out" id="out"><span class="ph">Перевод</span></div>
+    <div class="ft">
+      <span class="note" id="note"></span>
+      <button class="hb" id="copy" title="Копировать перевод" disabled><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>
+    </div>
+  </div>
+</div>
+<div class="pick" id="pick" hidden>
+  <label class="sq"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pq" placeholder="Найти язык" spellcheck="false" autocomplete="off"></label>
+  <div class="list" id="plist"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const { invoke } = window.__TAURI__.core;
+const $ = (id) => document.getElementById(id);
+const saved = Store.get('tpanel', {});
+const st = {
+  from: saved.from || 'auto',
+  to: saved.to || (uiLang() === 'en' ? 'en' : 'ru'),
+  recent: Array.isArray(saved.recent) ? saved.recent.filter((l) => TR_LANGS.includes(l)).slice(0, 4) : [],
+  detected: '', out: '', seq: 0, timer: 0, picking: null, hl: 0,
+};
+if (st.to === st.from) st.from = 'auto';
+const save = () => Store.set('tpanel', { from: st.from, to: st.to, recent: st.recent });
+const SVG_CK = '<svg class="i ck" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+
+function drawLangs() {
+  const f = $('from').querySelector('span');
+  if (st.from === 'auto') f.innerHTML = st.detected ? `${escHtml(langName(st.detected))} <small>определён</small>` : 'Определить язык';
+  else f.textContent = langName(st.from);
+  $('to').querySelector('span').textContent = langName(st.to);
+}
+function remember(l) {
+  st.recent = [l, ...st.recent.filter((x) => x !== l)].slice(0, 4);
+}
+function setLang(which, l) {
+  if (which === 'to') {
+    if (l === st.from) st.from = st.to;
+    st.to = l;
+  } else {
+    if (l === st.to) st.to = st.from === 'auto' ? (st.detected && st.detected !== l ? st.detected : (l === 'ru' ? 'en' : 'ru')) : st.from;
+    st.from = l;
+    st.detected = '';
+  }
+  if (l !== 'auto') remember(l);
+  save();
+  drawLangs();
+  run(true);
+}
+
+function openPick(which) {
+  if (st.picking === which) { closePick(); return; }
+  st.picking = which;
+  $('from').classList.toggle('open', which === 'from');
+  $('to').classList.toggle('open', which === 'to');
+  $('pick').hidden = false;
+  $('pq').value = '';
+  st.hl = 0;
+  drawPick();
+  $('pq').focus();
+}
+function closePick() {
+  st.picking = null;
+  $('pick').hidden = true;
+  $('from').classList.remove('open');
+  $('to').classList.remove('open');
+}
+let pickItems = [];
+function drawPick() {
+  const q = $('pq').value.trim().toLowerCase();
+  const cur = st.picking === 'from' ? st.from : st.to;
+  const match = (l) => !q || [l, langName(l), nativeName(l)].some((x) => x.toLowerCase().includes(q));
+  const item = (l) => {
+    const nat = l === 'auto' ? '' : nativeName(l);
+    const name = l === 'auto' ? 'Определить язык' : langName(l);
+    return `<button class="it${l === cur ? ' on' : ''}" data-l="${l}">${l === cur ? SVG_CK : '<span class="ck"></span>'}<span>${escHtml(name)}</span>${nat && nat !== name ? `<span class="nat">${escHtml(nat)}</span>` : ''}</button>`;
+  };
+  pickItems = [];
+  let html = '';
+  if (!q) {
+    const top = (st.picking === 'from' ? ['auto'] : []).concat(st.recent);
+    if (top.length) { html += '<h6>Недавние</h6>' + top.map(item).join(''); pickItems.push(...top); }
+    html += '<h6>Все языки</h6>';
+  }
+  const all = TR_LANGS.filter(match).sort((a, b) => langName(a).localeCompare(langName(b), uiLang()));
+  if (q && st.picking === 'from' && match('auto')) all.unshift('auto');
+  html += all.map(item).join('');
+  pickItems.push(...all);
+  $('plist').innerHTML = all.length || !q ? html : '<div class="none">Язык не найден</div>';
+  hlPick();
+}
+function hlPick() {
+  const els = [...$('plist').querySelectorAll('.it')];
+  els.forEach((el, i) => el.classList.toggle('hl', i === st.hl));
+  els[st.hl]?.scrollIntoView({ block: 'nearest' });
+}
+$('from').addEventListener('click', () => openPick('from'));
+$('to').addEventListener('click', () => openPick('to'));
+$('pq').addEventListener('input', () => { st.hl = 0; drawPick(); });
+$('pq').addEventListener('keydown', (e) => {
+  const n = pickItems.length;
+  if (e.key === 'ArrowDown') { e.preventDefault(); st.hl = (st.hl + 1) % Math.max(n, 1); hlPick(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); st.hl = (st.hl - 1 + n) % Math.max(n, 1); hlPick(); }
+  else if (e.key === 'Enter' && pickItems[st.hl]) { e.preventDefault(); const w = st.picking; closePick(); setLang(w, pickItems[st.hl]); $('text').focus(); }
+});
+$('plist').addEventListener('click', (e) => {
+  const b = e.target.closest('.it');
+  if (!b) return;
+  const w = st.picking;
+  closePick();
+  setLang(w, b.dataset.l);
+  $('text').focus();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (st.picking && !e.target.closest('#pick, .lb')) closePick();
+});
+
+$('swap').addEventListener('click', () => {
+  const src = st.from === 'auto' ? st.detected : st.from;
+  if (!src || src === st.to) { toast('Сначала введите текст, чтобы определить язык'); return; }
+  $('swap').classList.toggle('turn');
+  [st.from, st.to] = [st.to, src];
+  st.detected = '';
+  remember(st.to);
+  save();
+  if (st.out) { $('text').value = st.out; onText(); }
+  drawLangs();
+  run(true);
+});
+
+function onText() {
+  const n = $('text').value.length;
+  $('cnt').textContent = `${n.toLocaleString(VELA_LOCALE || 'ru-RU')} / 5 000`;
+  $('cnt').classList.toggle('over', n >= 5000);
+  $('clear').disabled = !n;
+}
+$('text').addEventListener('input', () => { onText(); clearTimeout(st.timer); st.timer = setTimeout(run, 450); });
+$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); run(true); } });
+$('clear').addEventListener('click', () => { $('text').value = ''; onText(); run(true); $('text').focus(); });
+$('paste').addEventListener('click', async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t) return;
+    const el = $('text');
+    el.setRangeText(t, el.selectionStart, el.selectionEnd, 'end');
+    onText(); run(true); el.focus();
+  } catch { toast('Не удалось прочитать буфер обмена'); }
+});
+$('copy').addEventListener('click', () => {
+  if (!st.out) return;
+  navigator.clipboard.writeText(st.out).then(() => toast('Перевод скопирован')).catch(() => {});
+});
+$('close').addEventListener('click', () => invoke('side_toggle'));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (st.picking) closePick(); else invoke('side_toggle'); } });
+
+let last = '';
+async function run(force) {
+  clearTimeout(st.timer);
+  const text = $('text').value;
+  const key = `${st.from}|${st.to}|${text}`;
+  if (!force && key === last) return;
+  last = key;
+  const seq = ++st.seq;
+  if (!text.trim()) {
+    st.out = ''; st.detected = '';
+    $('out').innerHTML = '<span class="ph">Перевод</span>';
+    $('out').classList.remove('busy'); $('bar').classList.remove('on');
+    $('note').textContent = ''; $('copy').disabled = true;
+    drawLangs();
+    return;
+  }
+  $('out').classList.add('busy'); $('bar').classList.add('on');
+  let r = null;
+  try { r = await invoke('translate_text', { text, to: st.to, from: st.from === 'auto' ? null : st.from }); } catch {}
+  if (seq !== st.seq) return;
+  $('out').classList.remove('busy'); $('bar').classList.remove('on');
+  if (!r) {
+    st.out = '';
+    $('out').innerHTML = '<span class="ph">Не получилось перевести. Проверьте подключение к интернету.</span>';
+    $('copy').disabled = true;
+    $('note').textContent = '';
+    return;
+  }
+  const d = document.createElement('textarea');
+  d.innerHTML = r[0];
+  st.out = d.value;
+  $('out').textContent = st.out;
+  $('copy').disabled = false;
+  if (st.from === 'auto') st.detected = TR_LANGS.includes(r[1]) || /^[a-z]{2,3}(-[A-Za-z]+)?$/.test(r[1] || '') ? r[1] : '';
+  $('note').textContent = st.from === 'auto' && st.detected === st.to ? 'Текст уже на этом языке' : '';
+  drawLangs();
+}
+
+let toastT = 0;
+function toast(t) {
+  const el = $('toast');
+  el.textContent = t; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1600);
+}
+window.__sideFocus = () => setTimeout(() => $('text').focus(), 30);
+drawLangs();
+onText();
+window.__sideFocus();
+</script>
+</body>
+</html>

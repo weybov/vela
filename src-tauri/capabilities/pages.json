@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "pages",
   "description": "Встроенные страницы Vela (история, загрузки, настройки) и всплывающее окно. Сайты в интернете доступа не получают: разрешение действует только для страниц самого приложения.",
-  "webviews": ["overlay", "overlay-*", "tab-*"],
+  "webviews": ["overlay", "overlay-*", "tab-*", "launch-*", "side-*"],
   "permissions": ["core:event:default"]
 }

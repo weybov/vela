@@ -21,6 +21,24 @@
   .cat.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--acc); }
   .cat svg { color: var(--g77); }
   .cat.on svg { color: var(--gff); }
+  .sq { height: 36px; margin: 0 4px 14px; border-radius: 10px; background: var(--g16); border: 1px solid var(--g22); display: flex; align-items: center; gap: 9px; padding: 0 10px; color: var(--g77); transition: border-color .15s; }
+  .sq:focus-within { border-color: var(--g44); }
+  .sq input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--gee); font: inherit; font-size: 13px; }
+  .sq input::placeholder { color: var(--g6a); }
+  .sq .clr { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--g88); }
+  .sq .clr:hover { background: var(--g26); color: var(--gff); }
+  .sq .clr[hidden] { display: none; }
+  .res { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-radius: 10px; cursor: default; }
+  .res + .res { border-top: 1px solid var(--g20); }
+  .res:hover { background: var(--g1d); }
+  .res .body { flex: 1; min-width: 0; }
+  .res .t { font-size: 14px; }
+  .res .s { font-size: 12px; color: var(--g77); margin-top: 3px; }
+  .res .where { font-size: 11.5px; color: var(--g88); background: var(--g20); border-radius: 6px; padding: 3px 8px; flex: none; }
+  .res mark { background: var(--acc-a); color: var(--gff); border-radius: 3px; padding: 0 1px; }
+  .res-none { padding: 30px 16px; text-align: center; color: var(--g77); font-size: 13px; line-height: 1.6; }
+  .flash { animation: flash 1.6s ease-out; border-radius: 10px; }
+  @keyframes flash { 0%, 30% { background: var(--acc-a); box-shadow: inset 0 0 0 1px var(--acc); } }
   aside .ver { margin-top: auto; padding: 0 12px; font-size: 11.5px; color: var(--g55); }
 
   main { flex: 1; min-width: 0; }
@@ -175,6 +193,7 @@
 <body>
 <aside>
   <div class="brand"><img src="logo.svg" alt="">Настройки</div>
+  <label class="sq"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="sq" placeholder="Поиск настроек" spellcheck="false" autocomplete="off"><button class="clr" id="sqx" title="Очистить" hidden><svg class="i" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M7 7l10 10M17 7L7 17"/></svg></button></label>
   <div class="cat" data-s="general"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Поиск</div>
   <div class="cat" data-s="look"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Внешний вид</div>
   <div class="cat" data-s="default"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>По умолчанию</div>
@@ -189,6 +208,12 @@
   <div class="ver">Vela 0.1.0</div>
 </aside>
 <main><div class="wrap">
+
+  <section id="results">
+    <h1>Поиск настроек</h1>
+    <div class="lead" id="resLead"></div>
+    <div id="resList"></div>
+  </section>
 
   <section id="general">
     <h1>Поиск</h1>
@@ -388,13 +413,136 @@ function toast(text) {
 function save(patch) { Store.set('settings', { ...settings(), ...patch }); draw(); }
 
 function show(id) {
-  if (!document.getElementById(id)) id = 'general';
+  if (!document.getElementById(id) || id === 'results') id = 'general';
   document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === id));
   document.querySelectorAll('.cat').forEach((c) => c.classList.toggle('on', c.dataset.s === id));
   history.replaceState(null, '', '#' + id);
   scrollTo(0, 0);
 }
-document.querySelectorAll('.cat').forEach((c) => c.addEventListener('click', () => show(c.dataset.s)));
+document.querySelectorAll('.cat').forEach((c) => c.addEventListener('click', () => { clearSearch(); show(c.dataset.s); }));
+
+const SYN = {
+  general: 'поисковик яндекс google гугл bing duckduckgo подсказки адресная строка',
+  look: 'тема цвет темная светлая оформление плотность компактный вкладки шрифт масштаб акцент',
+  default: 'браузер по умолчанию открывать ссылки',
+  translate: 'язык перевод переводчик английский русский language translate',
+  bookmarks: 'закладки избранное панель закладок',
+  passwords: 'пароли логин вход автозаполнение сохранять пароли',
+  import: 'импорт перенос chrome edge яндекс браузер firefox данные',
+  extensions: 'расширения дополнения плагины adblock магазин',
+  perf: 'производительность память оперативная сон вкладок ускорение скорость',
+  privacy: 'конфиденциальность cookies куки кэш история очистить данные',
+  about: 'версия обновление обновления о браузере поддержать автора подписка vpn wawe',
+};
+const EN = 'qwertyuiop[]asdfghjkl;\'zxcvbnm,.`';
+const RU = 'йцукенгшщзхъфывапролджэячсмитьбюё';
+const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+const swapLayout = (s) => [...s].map((c) => { const i = EN.indexOf(c); if (i >= 0) return RU[i]; const j = RU.indexOf(c); return j >= 0 ? EN[j] : c; }).join('');
+function dist(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function wordScore(q, words) {
+  let best = 0;
+  const allow = q.length <= 3 ? 0 : q.length <= 5 ? 1 : 2;
+  for (const w of words) {
+    if (w.startsWith(q)) return 1;
+    if (w.includes(q)) { best = Math.max(best, 0.8); continue; }
+    if (!allow) continue;
+    const e = Math.min(dist(q, w), w.length > q.length ? dist(q, w.slice(0, q.length)) : 9, w.length > q.length ? dist(q, w.slice(0, q.length + 1)) : 9);
+    if (e <= allow) best = Math.max(best, 0.6 - e * 0.1);
+  }
+  return best;
+}
+let index = null;
+function buildIndex() {
+  index = [];
+  document.querySelectorAll('main section').forEach((sec) => {
+    if (sec.id === 'results') return;
+    const name = document.querySelector(`.cat[data-s="${sec.id}"]`)?.textContent.trim() || sec.querySelector('h1')?.textContent || '';
+    index.push({ sec: sec.id, where: name, t: name, s: sec.querySelector('.lead')?.textContent || '', el: null, extra: SYN[sec.id] || '' });
+    sec.querySelectorAll('h2').forEach((h) => index.push({ sec: sec.id, where: name, t: h.textContent, s: '', el: h, extra: '' }));
+    sec.querySelectorAll('.opt').forEach((o) => {
+      const t = o.querySelector('.t')?.textContent;
+      if (t) index.push({ sec: sec.id, where: name, t, s: o.querySelector('.s')?.textContent || '', el: o, extra: '' });
+    });
+  });
+}
+function scoreItem(it, qs) {
+  const title = norm(it.t), all = norm(it.t + ' ' + it.s + ' ' + it.where + ' ' + it.extra);
+  for (const q of qs) {
+    if (title.includes(q)) return { exact: true, score: 3 + (title.startsWith(q) ? 1 : 0), q };
+    if (norm(it.t + ' ' + it.s).includes(q)) return { exact: true, score: 2.5, q };
+  }
+  let best = 0;
+  for (const q of qs) {
+    const words = all.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const parts = q.split(' ').filter(Boolean);
+    const scores = parts.map((p) => wordScore(p, words));
+    if (scores.every((s) => s > 0)) best = Math.max(best, scores.reduce((a, b) => a + b, 0) / scores.length + (norm(it.t).split(' ').some((w) => parts.some((p) => wordScore(p, [w]) > 0)) ? 0.5 : 0));
+  }
+  return best ? { exact: false, score: best } : null;
+}
+function mark(text, q) {
+  const n = norm(text), i = q ? n.indexOf(q) : -1;
+  if (i < 0) return escHtml(text);
+  return escHtml(text.slice(0, i)) + '<mark>' + escHtml(text.slice(i, i + q.length)) + '</mark>' + escHtml(text.slice(i + q.length));
+}
+let results = [];
+function runSearch() {
+  const raw = norm(document.getElementById('sq').value);
+  document.getElementById('sqx').hidden = !raw;
+  if (!raw) { clearSearch(true); return; }
+  if (!index) buildIndex();
+  const qs = [raw, swapLayout(raw)].filter((q, i, a) => a.indexOf(q) === i);
+  const seen = new Set();
+  results = index.map((it) => ({ it, r: scoreItem(it, qs) })).filter((x) => x.r)
+    .sort((a, b) => (b.r.exact - a.r.exact) || (b.r.score - a.r.score))
+    .filter((x) => { const k = x.it.sec + '|' + norm(x.it.t); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 30);
+  const exact = results.filter((x) => x.r.exact).length;
+  document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === 'results'));
+  document.querySelectorAll('.cat').forEach((c) => c.classList.remove('on'));
+  document.getElementById('resLead').textContent = !results.length ? '' : exact ? `Найдено: ${results.length}` : 'Точных совпадений нет — возможно, вы искали:';
+  const row = (x, i) => `<div class="res" data-i="${i}"><div class="body"><div class="t">${x.r.exact ? mark(x.it.t, x.r.q) : escHtml(x.it.t)}</div>${x.it.s ? `<div class="s">${x.r.exact ? mark(x.it.s, x.r.q) : escHtml(x.it.s)}</div>` : ''}</div><span class="where">${escHtml(x.it.where)}</span></div>`;
+  const ex = results.filter((x) => x.r.exact), fz = results.filter((x) => !x.r.exact);
+  document.getElementById('resList').innerHTML = !results.length
+    ? '<div class="card"><div class="res-none">Ничего не найдено.<br>Попробуйте другое слово, например «пароли» или «тема».</div></div>'
+    : (ex.length ? '<div class="card">' + ex.map((x) => row(x, results.indexOf(x))).join('') + '</div>' : '') +
+      (fz.length ? (ex.length ? '<h2>Похожие</h2>' : '') + '<div class="card">' + fz.map((x) => row(x, results.indexOf(x))).join('') + '</div>' : '');
+  scrollTo(0, 0);
+}
+function clearSearch(keepFocus) {
+  const q = document.getElementById('sq');
+  if (!keepFocus) q.value = '';
+  document.getElementById('sqx').hidden = !q.value;
+  if (document.getElementById('results').classList.contains('on')) show(location.hash.slice(1));
+}
+function openResult(x) {
+  show(x.it.sec);
+  if (x.it.sec === 'import') mountImport();
+  const el = x.it.el;
+  if (!el) return;
+  requestAnimationFrame(() => {
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1700);
+  });
+}
+document.getElementById('sq').addEventListener('input', runSearch);
+document.getElementById('sq').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { clearSearch(); e.target.blur(); }
+  else if (e.key === 'Enter' && results[0]) openResult(results[0]);
+});
+document.getElementById('sqx').addEventListener('click', (e) => { e.preventDefault(); clearSearch(); document.getElementById('sq').focus(); });
+document.getElementById('resList').addEventListener('click', (e) => { const r = e.target.closest('.res'); if (r) openResult(results[+r.dataset.i]); });
+addEventListener('keydown', (e) => { if ((e.ctrlKey && (e.key === 'f' || e.key === 'а')) || (e.key === '/' && !e.target.closest('input, textarea'))) { e.preventDefault(); document.getElementById('sq').focus(); document.getElementById('sq').select(); } });
 show(location.hash.slice(1));
 
 function drawBookmarks() {
@@ -533,7 +681,6 @@ function drawLook(s) {
   document.getElementById('accName').textContent = s.accent.toUpperCase();
 }
 
-const TR_LANGS = ['ru', 'en', 'uk', 'be', 'kk', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'tr', 'zh-CN', 'ja', 'ko', 'ar', 'nl', 'sv', 'cs', 'fi', 'hi', 'id', 'vi', 'th', 'he', 'el', 'uz', 'hy', 'ka', 'az'];
 document.getElementById('uilang').addEventListener('click', (e) => {
   const el = e.target.closest('.mode');
   if (el) save({ lang: el.dataset.l });
@@ -542,7 +689,6 @@ const dd = document.getElementById('trLang');
 const ddInput = dd.querySelector('.dd-search input');
 const ddList = dd.querySelector('.dd-list');
 const shortCode = (l) => l.split('-')[0];
-const nativeName = (l) => { try { const n = new Intl.DisplayNames([l], { type: 'language' }).of(l); return n.charAt(0).toUpperCase() + n.slice(1); } catch { return ''; } };
 let ddItems = [], ddHl = 0;
 function ddSet(l) {
   dd.querySelector('.dd-btn .dd-code').textContent = shortCode(l);

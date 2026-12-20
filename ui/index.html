@@ -108,6 +108,24 @@
   #tr:hover { background: var(--g1f); color: var(--gff); }
   #tr.on { color: var(--acc); }
   #tr[hidden] { display: none; }
+  #trp.on, #splitBtn.on { color: var(--acc); }
+  #split { height: 34px; background: var(--g11); display: flex; align-items: flex-end; overflow: hidden; }
+  #split[hidden] { display: none; }
+  .sp-pane { height: 30px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 11px; border-radius: 9px 9px 0 0; background: var(--g16); color: var(--g99); font-size: 12.5px; position: relative; transition: background-color .12s, color .12s; }
+  .sp-pane:hover { background: var(--g1a); color: var(--gdd); }
+  .sp-pane.on { background: var(--g1f); color: var(--gff); }
+  .sp-pane.on::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--acc); }
+  .sp-pane .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sp-pane .x { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--g88); flex: none; }
+  .sp-pane .x:hover { background: var(--g2e); color: var(--gff); }
+  .sp-pane.drag { z-index: 3; background: var(--g26); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .sp-pane.slide { transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  .sp-gap { flex: 0 0 6px; align-self: stretch; cursor: col-resize; position: relative; }
+  .sp-gap::after { content: ""; position: absolute; left: 2px; width: 2px; top: 8px; bottom: 0; border-radius: 1px; background: transparent; transition: background-color .12s; }
+  .sp-gap:hover::after, .sp-gap.on::after { background: var(--acc); }
+  .tab.in-split .tb { position: relative; }
+  .tab.in-split .tb::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--acc); opacity: .55; }
+  .tab.in-split.on .tb::after { opacity: 1; }
   #vpn { position: relative; }
   #vpn .ck { opacity: 0; transition: opacity .2s; }
   #vpn.on { color: var(--acc); }
@@ -198,6 +216,8 @@
     <button type="button" id="install" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Установить в Vela</span></button>
     <button type="button" id="star" title="Добавить в закладки (Ctrl+D)" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button>
   </form>
+  <button class="ico" id="trp" title="Переводчик"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16M6.5 9h5M9 7.5V9M7.3 9c.5 1.8 1.8 3.2 3.7 4M10.7 9c-.5 1.9-1.9 3.4-3.9 4.3"/></svg></button>
+  <button class="ico" id="splitBtn" title="Разделить экран"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14"/></svg></button>
   <button class="ico" id="vpn" title="VPN"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path class="ck" d="M8.5 12l2.5 2.5 4.5-5"/></svg></button>
   <div id="pins"></div>
   <button class="ico" id="ext" title="Расширения" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg></button>
@@ -209,6 +229,7 @@
   <div id="progress"></div>
 </div>
 <div id="bm"></div>
+<div id="split" hidden></div>
 <div id="drop"></div>
 
 <script>
@@ -222,6 +243,7 @@ const appWin = window.__TAURI__.window.getCurrentWindow();
 
 const tabs = new Map();
 let active = null;
+let split = { ids: [], ratios: [] };
 const $ = (id) => document.getElementById(id);
 const addr = $('addr');
 const ORIGIN = location.origin;
@@ -258,7 +280,7 @@ function updateBar() {
   syncTop();
 }
 let topSent = 0;
-function topH() { return cfg.density === 'compact' ? (barShown ? 100 : 72) : (barShown ? 118 : 86); }
+function topH() { return (cfg.density === 'compact' ? (barShown ? 100 : 72) : (barShown ? 118 : 86)) + (splitOn() ? 34 : 0); }
 function syncTop() {
   const px = topH();
   $('drop').style.top = px + 'px';
@@ -563,6 +585,7 @@ function render(id) {
   setFav(t);
   const title = titleOf(t);
   t.el.querySelector('.t').textContent = title;
+  if (split.ids.includes(id)) splitInfo(id);
   if (id === active) {
     if (document.activeElement !== addr) addr.value = prettyUrl(t.url);
     document.title = title + ' — Vela';
@@ -737,8 +760,11 @@ function tabMenu(id, x) {
   if (!t) return;
   hidePreview(true);
   const last = [...tabs.keys()].pop() === id;
+  const inSplit = split.ids.length >= 2 && split.ids.includes(id);
   showMenu(x, 44, [
     { id: 'new-tab', label: 'Новая вкладка', key: 'Ctrl+T', icon: 'plus' },
+    inSplit ? { id: 'split-remove', label: 'Убрать из разделения', data: id, icon: 'split' }
+      : { id: 'tab-split', label: 'Открыть рядом', data: id, icon: 'split', disabled: id === active || (splitOn() && split.ids.length >= 4) },
     { id: 'tab-dup', label: 'Дублировать', data: id, icon: 'copy' },
     { id: 'tab-reload', label: 'Обновить', data: id, icon: 'refresh' },
     { id: 'tab-mute', label: t.muted ? 'Включить звук' : 'Выключить звук', data: id, icon: t.muted ? 'sound' : 'mute' },
@@ -791,6 +817,124 @@ function setActive(id) {
   if (prev !== id) addr.blur();
   if (prev != null) render(prev);
   render(id);
+  renderSplit();
+}
+
+const splitOn = () => split.ids.length >= 2 && split.ids.includes(active);
+const favOf = (t) => isApp(t.url) ? 'logo.svg' : (t.favicon || (t.url ? favService(hostOf(t.url)) : ''));
+listen('split', ({ payload }) => { split = payload; renderSplit(); });
+function renderSplit() {
+  const on = splitOn(), row = $('split');
+  for (const [k, t] of tabs) t.el.classList.toggle('in-split', split.ids.length >= 2 && split.ids.includes(k));
+  $('splitBtn').classList.toggle('on', split.ids.length >= 2);
+  row.hidden = !on;
+  syncTop();
+  if (!on) { row.innerHTML = ''; return; }
+  const n = split.ids.length;
+  const key = split.ids.join(',') + '|' + split.ratios.join(',');
+  if (row.dataset.key !== key) {
+    row.dataset.key = key;
+    row.innerHTML = split.ids.map((id, i) => (i ? `<div class="sp-gap" data-i="${i - 1}"></div>` : '') +
+      `<div class="sp-pane" data-id="${id}"><img class="fav" alt=""><span class="t"></span><button class="x" title="Убрать из разделения"><svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`).join('');
+    sizePanes();
+  }
+  split.ids.forEach(splitInfo);
+}
+function sizePanes(ratios = split.ratios) {
+  const n = split.ids.length, gaps = 6 * (n - 1);
+  $('split').querySelectorAll('.sp-pane').forEach((el, i) => {
+    el.style.flex = i === n - 1 ? '1 1 0' : `0 0 calc((100% - ${gaps}px) * ${ratios[i] ?? 1 / n})`;
+  });
+}
+function splitInfo(id) {
+  const el = $('split').querySelector(`.sp-pane[data-id="${id}"]`), t = tabs.get(id);
+  if (!el || !t) return;
+  el.classList.toggle('on', id === active);
+  el.querySelector('.t').textContent = titleOf(t);
+  const img = el.querySelector('.fav'), src = favOf(t);
+  if (img.getAttribute('src') !== src) { if (src) { img.src = src; img.onerror = () => img.removeAttribute('src'); } else img.removeAttribute('src'); }
+}
+function splitWithout(id) {
+  const i = split.ids.indexOf(id);
+  if (i < 0) return;
+  const ids = split.ids.filter((x) => x !== id);
+  if (ids.length < 2) { invoke('split_exit'); return; }
+  invoke('split_set', { ids, ratios: split.ratios.filter((_, k) => k !== i) });
+}
+$('split').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const x = e.target.closest('.x'), pane = e.target.closest('.sp-pane'), gap = e.target.closest('.sp-gap');
+  if (x && pane) { e.preventDefault(); splitWithout(+pane.dataset.id); return; }
+  if (gap) return splitResize(e, gap);
+  if (pane) splitDrag(e, pane);
+});
+function splitResize(e, gap) {
+  e.preventDefault();
+  const row = $('split'), i = +gap.dataset.i, n = split.ids.length;
+  const total = row.clientWidth - (parseFloat(row.style.paddingRight) || 0) - 6 * (n - 1);
+  const ratios = split.ratios.slice();
+  const start = ratios.slice(0, i).reduce((s, r) => s + r, 0) * total + 6 * i;
+  const pair = ratios[i] + ratios[i + 1];
+  gap.setPointerCapture(e.pointerId);
+  gap.classList.add('on');
+  let raf = 0;
+  const send = () => { raf = 0; invoke('split_ratios', { ratios }); };
+  gap.onpointermove = (ev) => {
+    const x = ev.clientX - row.getBoundingClientRect().left;
+    const r = Math.min(pair - 0.12, Math.max(0.12, (x - start - 3) / total));
+    ratios[i] = r; ratios[i + 1] = pair - r;
+    sizePanes(ratios);
+    if (!raf) raf = requestAnimationFrame(send);
+  };
+  gap.onpointerup = gap.onpointercancel = () => {
+    gap.onpointermove = gap.onpointerup = gap.onpointercancel = null;
+    gap.classList.remove('on');
+    split.ratios = ratios.slice();
+    row.dataset.key = split.ids.join(',') + '|' + split.ratios.join(',');
+    invoke('split_ratios', { ratios });
+  };
+}
+function splitDrag(e, pane) {
+  const row = $('split'), id = +pane.dataset.id, x0 = e.clientX;
+  const panes = [...row.querySelectorAll('.sp-pane')];
+  const from = panes.indexOf(pane);
+  const centers = panes.map((p) => { const r = p.getBoundingClientRect(); return r.left + r.width / 2; });
+  let moved = false, to = from;
+  pane.setPointerCapture(e.pointerId);
+  pane.onpointermove = (ev) => {
+    const dx = ev.clientX - x0;
+    if (!moved && Math.abs(dx) < 6) return;
+    if (!moved) { moved = true; pane.classList.add('drag'); panes.forEach((p) => p !== pane && p.classList.add('slide')); }
+    pane.style.transform = `translateX(${dx}px)`;
+    const c = centers[from] + dx;
+    to = centers.filter((cc, k) => k !== from && cc < c).length;
+    const w = pane.offsetWidth + 6;
+    panes.forEach((p, k) => {
+      if (p === pane) return;
+      const shift = from < to && k > from && k <= to ? -w : from > to && k >= to && k < from ? w : 0;
+      p.style.transform = shift ? `translateX(${shift}px)` : '';
+    });
+  };
+  pane.onpointerup = pane.onpointercancel = () => {
+    pane.onpointermove = pane.onpointerup = pane.onpointercancel = null;
+    panes.forEach((p) => { p.style.transform = ''; p.classList.remove('drag', 'slide'); });
+    if (!moved) { invoke('activate', { id }); return; }
+    if (to === from) return;
+    const ids = split.ids.slice();
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    invoke('split_set', { ids, ratios: split.ratios });
+  };
+}
+function showSplit() {
+  const r = $('splitBtn').getBoundingClientRect();
+  const list = [...tabs.keys()].map((id) => { const t = tabs.get(id); return { id, title: titleOf(t), fav: favOf(t), url: isHome(t.url) ? '' : prettyUrl(t.url) }; });
+  const sel = split.ids.length >= 2 ? split.ids.slice() : active != null ? [active] : [];
+  overlay('split', { list, sel, on: split.ids.length >= 2 }, { x: r.right - 340, y: r.bottom + 6, w: 340, h: 150 + Math.min(list.length + 1, 7) * 44, focus: true, anchor: $('splitBtn') });
+}
+$('splitBtn').addEventListener('click', (e) => toggle($('splitBtn'), showSplit, e));
+async function splitNew(sel) {
+  const id = await newTab();
+  invoke('split_set', { ids: [...sel, id].slice(0, 4), ratios: null });
 }
 
 function cycle(dir) {
@@ -1077,12 +1221,18 @@ function updateTr() {
   $('tr').classList.toggle('on', !!t?.translated);
   $('tr').title = t?.translated ? 'Страница переведена — показать оригинал' : 'Перевести страницу';
 }
+function translateTo(lang) {
+  const t = tabs.get(active);
+  if (!canTr()) return;
+  t.translated = !!lang;
+  t.trTo = lang || null;
+  invoke('translate_page', { id: active, on: !!lang, lang: lang || null });
+  updateTr();
+}
 function toggleTranslate() {
   const t = tabs.get(active);
   if (!canTr()) return;
-  t.translated = !t.translated;
-  invoke('translate_page', { id: active, on: t.translated });
-  updateTr();
+  translateTo(t.translated ? null : cfg.trLang);
 }
 $('tr').addEventListener('click', (e) => toggle($('tr'), trMenu, e));
 function trMenu() {
@@ -1095,6 +1245,8 @@ function trMenu() {
     { id: 'tr-settings', label: 'Настройки перевода', icon: 'gear' },
   ], 290);
 }
+$('trp').addEventListener('click', () => invoke('side_toggle'));
+listen('side', ({ payload: on }) => { $('trp').classList.toggle('on', !!on); $('split').style.paddingRight = on ? '400px' : ''; });
 
 let exts = [];
 function storeItem(u) {
@@ -1286,6 +1438,11 @@ listen('ov-action', ({ payload: a }) => {
     case 'ext-pin': togglePin(a.data); break;
     case 'tr-toggle': toggleTranslate(); break;
     case 'tr-sel': Store.set('settings', { ...settings(), trSel: !cfg.trSel }); applySettings(); break;
+    case 'split-set': invoke('split_set', { ids: a.data, ratios: null }); break;
+    case 'split-new': splitNew(a.data); break;
+    case 'split-exit': invoke('split_exit'); break;
+    case 'split-remove': splitWithout(a.data); break;
+    case 'tab-split': invoke('split_set', { ids: splitOn() ? [...split.ids, a.data] : [active, a.data], ratios: null }); break;
     case 'tr-settings': openPage('settings', 'translate'); break;
     case 'ext-manage': openPage('extensions'); break;
     case 'open-url': openUrl(a.data, true); break;

@@ -39,6 +39,8 @@ function uiLang() {
   if (l === 'ru' || l === 'en') return l;
   return /^(ru|uk|be|kk)/i.test(navigator.language) ? 'ru' : 'en';
 }
+const TR_LANGS = ['ru', 'en', 'uk', 'be', 'kk', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'tr', 'zh-CN', 'ja', 'ko', 'ar', 'nl', 'sv', 'cs', 'fi', 'hi', 'id', 'vi', 'th', 'he', 'el', 'uz', 'hy', 'ka', 'az'];
+const nativeName = (l) => { try { const n = new Intl.DisplayNames([l], { type: 'language' }).of(l); return n.charAt(0).toUpperCase() + n.slice(1); } catch { return ''; } };
 const langName = (code) => { try { const n = new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code); return n.charAt(0).toUpperCase() + n.slice(1); } catch { return code; } };
 
 const SEARCH_ENGINES = {

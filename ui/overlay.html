@@ -69,6 +69,28 @@
   .dg input { height: 38px; border-radius: 9px; border: 1px solid var(--g33); background: var(--g11); color: var(--gff); padding: 0 12px; outline: 0; font-size: 14px; }
   .dg input:focus { border-color: var(--g5a); }
   .dg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+  .sp { padding: 14px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .sp-h { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 6px; }
+  .sp-h b { flex: 1; font-size: 14.5px; font-weight: 600; }
+  .sp-s { font-size: 12px; color: var(--g8a); padding: 0 6px; margin-top: -6px; }
+  .sp-pics { display: flex; gap: 6px; padding: 0 6px; }
+  .sp-pics i { flex: 1; height: 34px; border-radius: 7px; border: 1.5px solid var(--g33); background: var(--g22); transition: border-color .15s, background-color .15s; }
+  .sp-pics i.on { border-color: var(--acc); background: var(--acc-a); }
+  .sp-list { max-height: 264px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .sp-row { height: 42px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 9px; cursor: default; }
+  .sp-row:hover { background: var(--g24); }
+  .sp-row img { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+  .sp-row .b { flex: 1; min-width: 0; }
+  .sp-row .t { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-row .u { font-size: 11px; color: var(--g77); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-row .ck { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--g44); display: grid; place-items: center; flex: none; color: transparent; font-size: 11px; font-weight: 700; }
+  .sp-row.on .ck { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .sp-row.off { opacity: .45; }
+  .sp-row.new { color: var(--gcc); }
+  .sp-row.new i { width: 16px; display: grid; place-items: center; }
+  .sp-btns { display: flex; gap: 8px; padding: 2px 6px 0; }
+  .sp-btns .btn { flex: 1; justify-content: center; padding: 0 10px; }
+  .sp-btns .btn:disabled { opacity: .45; }
   .pm { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
   .pm-h { display: flex; align-items: center; gap: 10px; }
   .pm-h img { width: 20px; height: 20px; border-radius: 5px; flex: none; }
@@ -234,6 +256,7 @@ const ICONS = {
   translate: '<path d="M4 5h9M8.5 3v2M6 5c1 3.5 3.5 6 7 7.5M11 5c-1 3.5-3.5 6.5-7 8M13 21l4-9 4 9M14.5 17.5h5"/>',
   cursor: '<path d="M9 4h6M9 20h6M12 4v16"/>',
   pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
+  split: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14"/>',
   puzzle: '<path d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H18v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
@@ -270,8 +293,57 @@ listen('ov', ({ payload: p }) => {
   else if (p.kind === 'vpn') openVpn();
   else if (p.kind === 'pw-save') renderPwSave(p);
   else if (p.kind === 'zoom') renderZoom(p);
+  else if (p.kind === 'split') renderSplitPick(p);
   if (fresh) animate(p.kind === 'downloads');
 });
+
+let spSel = [], spData = null;
+function renderSplitPick(p) {
+  spData = p; spSel = p.sel.filter((id) => p.list.some((x) => x.id === id));
+  root.innerHTML = `<div class="sp">
+    <div class="sp-h"><b>Разделить экран</b>${p.on ? `<button class="hb" data-a="exit" title="Выйти из разделения">${icon('x', 15)}</button>` : ''}</div>
+    <div class="sp-s">Выберите от 2 до 4 вкладок. Порядок выбора — порядок на экране</div>
+    <div class="sp-pics"></div>
+    <div class="sp-list"></div>
+    <div class="sp-btns">${p.on ? '<button class="btn" data-a="exit">Выйти из разделения</button>' : ''}<button class="btn pri" data-a="go">Разделить</button></div>
+  </div>`;
+  const list = root.querySelector('.sp-list');
+  list.innerHTML = p.list.map((t) => `<div class="sp-row" data-id="${t.id}"><img alt=""><div class="b"><div class="t"></div><div class="u"></div></div><i class="ck"></i></div>`).join('') +
+    `<div class="sp-row new" data-a="new"><i>${icon('plus', 15)}</i><div class="b"><div class="t">Новая вкладка рядом</div></div></div>`;
+  p.list.forEach((t, i) => {
+    const row = list.children[i];
+    row.querySelector('.t').textContent = t.title;
+    row.querySelector('.u').textContent = t.url;
+    const img = row.querySelector('img');
+    if (t.fav) { img.src = t.fav; img.onerror = () => { img.style.visibility = 'hidden'; }; } else img.style.visibility = 'hidden';
+  });
+  root.querySelector('.sp').addEventListener('click', (e) => {
+    const row = e.target.closest('.sp-row'), b = e.target.closest('[data-a]');
+    const a = b?.dataset.a;
+    if (a === 'exit') { act('split-exit'); hide(); return; }
+    if (a === 'go') { if (spSel.length >= 2) { act('split-set', spSel); hide(); } return; }
+    if (a === 'new') { act('split-new', spSel.slice(0, 3)); hide(); return; }
+    if (!row) return;
+    const id = +row.dataset.id, i = spSel.indexOf(id);
+    if (i >= 0) spSel.splice(i, 1); else if (spSel.length < 4) spSel.push(id);
+    spDraw();
+  });
+  spDraw();
+  fit();
+}
+function spDraw() {
+  root.querySelectorAll('.sp-row[data-id]').forEach((row) => {
+    const i = spSel.indexOf(+row.dataset.id);
+    row.classList.toggle('on', i >= 0);
+    row.classList.toggle('off', i < 0 && spSel.length >= 4);
+    row.querySelector('.ck').textContent = i >= 0 ? i + 1 : '';
+  });
+  const n = Math.max(2, Math.min(4, spSel.length));
+  root.querySelector('.sp-pics').innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < spSel.length ? 'on' : ''}"></i>`).join('');
+  const go = root.querySelector('[data-a="go"]');
+  go.disabled = spSel.length < 2;
+  go.textContent = spSel.length >= 2 ? `Разделить на ${spSel.length}` : 'Разделить';
+}
 
 function renderPreview(p) {
   root.innerHTML = `<div class="pv"><div class="title"></div><div class="url"><img alt=""><span></span></div></div>` +
@@ -778,7 +850,7 @@ async function openVpn() {
 }
 
 window.addEventListener('blur', () => {
-  if (kind === 'menu' || kind === 'downloads' || kind === 'notice' || kind === 'vpn' || kind === 'zoom') hide();
+  if (kind === 'menu' || kind === 'downloads' || kind === 'notice' || kind === 'vpn' || kind === 'zoom' || kind === 'split') hide();
 });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .msg')) e.preventDefault(); });
 </script>
