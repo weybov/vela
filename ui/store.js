@@ -22,6 +22,9 @@ const SETTINGS_DEFAULT = {
   autoUpdate: true,
   pwSave: true, pwFill: true,
   tabSleep: 15,
+  density: 'normal', tabShape: 'classic', showHome: true, zoom: 100, siteScheme: 'system',
+  homeClock: true, homeDate: true, homeTiles: true, homeBg: 'none',
+  mail: 'yandex',
   lang: 'auto',
 };
 function settings() {

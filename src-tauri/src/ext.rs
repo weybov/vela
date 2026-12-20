@@ -8,7 +8,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -27,7 +27,7 @@ pub struct Meta {
 static LOCK: Mutex<()> = Mutex::new(());
 
 pub fn root(app: &AppHandle) -> PathBuf {
-    app.path().app_local_data_dir().unwrap_or_else(|_| PathBuf::from(".")).join("extensions")
+    crate::data_dir(app).join("extensions")
 }
 
 pub fn load(app: &AppHandle) -> Vec<Meta> {
@@ -121,6 +121,7 @@ pub fn download(app: &AppHandle, store: &str, id: &str) -> Result<Meta, String> 
     if let Some(k) = key {
         m["key"] = Value::String(k);
     }
+    keep_off_ui(&mut m);
     fs::write(&mpath, serde_json::to_vec_pretty(&m).unwrap()).map_err(|e| e.to_string())?;
 
     Ok(Meta {
@@ -139,6 +140,32 @@ pub fn download(app: &AppHandle, store: &str, id: &str) -> Result<Meta, String> 
             .trim_start_matches('/')
             .into(),
     })
+}
+
+fn keep_off_ui(m: &mut Value) -> bool {
+    const UI: &str = "*://tauri.localhost/*";
+    let mut changed = false;
+    for cs in m.get_mut("content_scripts").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(o) = cs.as_object_mut() else { continue };
+        let ex = o.entry("exclude_matches").or_insert_with(|| Value::Array(vec![]));
+        if let Some(list) = ex.as_array_mut() {
+            if !list.iter().any(|v| v == UI) {
+                list.push(UI.into());
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+pub fn patch_installed(app: &AppHandle) {
+    for meta in load(app) {
+        let path = Path::new(&meta.dir).join("manifest.json");
+        let Some(mut m) = fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+        if keep_off_ui(&mut m) {
+            let _ = fs::write(&path, serde_json::to_vec_pretty(&m).unwrap_or_default());
+        }
+    }
 }
 
 fn split_crx<'a>(crx: &'a [u8], id: &str) -> Result<(&'a [u8], Option<String>), String> {

@@ -14,6 +14,8 @@ use tauri::Url;
 static PROXY_PORT: OnceLock<u16> = OnceLock::new();
 static UPSTREAM: AtomicU16 = AtomicU16::new(0);
 static CONN_ID: AtomicU64 = AtomicU64::new(0);
+static UP: AtomicU64 = AtomicU64::new(0);
+static DOWN: AtomicU64 = AtomicU64::new(0);
 static CONNS: OnceLock<Mutex<HashMap<u64, TcpStream>>> = OnceLock::new();
 static CORE: Mutex<Option<Child>> = Mutex::new(None);
 
@@ -122,16 +124,31 @@ fn handle(mut client: TcpStream) -> std::io::Result<()> {
     if let Ok(c) = client.try_clone() {
         conns().lock().unwrap().insert(id, c);
     }
+    let tunnel = UPSTREAM.load(Ordering::Relaxed) != 0;
     let (mut c2, mut u2) = (client.try_clone()?, upstream.try_clone()?);
     let t = std::thread::spawn(move || {
-        let _ = std::io::copy(&mut c2, &mut u2);
+        let _ = pump(&mut c2, &mut u2, tunnel.then_some(&UP));
         let _ = u2.shutdown(Shutdown::Write);
     });
-    let _ = std::io::copy(&mut upstream, &mut client);
+    let _ = pump(&mut upstream, &mut client, tunnel.then_some(&DOWN));
     let _ = client.shutdown(Shutdown::Both);
     let _ = t.join();
     conns().lock().unwrap().remove(&id);
     Ok(())
+}
+
+fn pump(from: &mut TcpStream, to: &mut TcpStream, count: Option<&AtomicU64>) -> std::io::Result<()> {
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        to.write_all(&buf[..n])?;
+        if let Some(c) = count {
+            c.fetch_add(n as u64, Ordering::Relaxed);
+        }
+    }
 }
 
 fn split_host_port(s: &str, default: u16) -> (String, u16) {
@@ -313,23 +330,39 @@ pub fn parse_vless(uri: &str) -> Option<(Server, Value)> {
     Some((Server { name, uri: uri.trim().to_string(), host, port }, out))
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into()
+const SUB_HOST: &str = "sub.wawe.plus";
+
+fn agent(tunnel: bool) -> ureq::Agent {
+    let mut b = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15)));
+    if tunnel {
+        b = b.proxy(ureq::Proxy::new(&format!("http://127.0.0.1:{}", start_proxy())).ok());
+    }
+    b.build().into()
+}
+
+fn sub_url(raw: &str) -> Result<Url, String> {
+    let raw = raw.trim();
+    let full = if raw.contains("://") { raw.to_string() } else { format!("https://{raw}") };
+    let u = Url::parse(&full).map_err(|_| "Неверная ссылка подписки".to_string())?;
+    if u.scheme() != "https" || u.host_str() != Some(SUB_HOST) || u.port().is_some() {
+        return Err(format!("Подходит только подписка WAWE VPN — ссылка вида https://{SUB_HOST}/…"));
+    }
+    if u.path().trim_matches('/').is_empty() {
+        return Err("В ссылке нет кода подписки — скопируйте её целиком".into());
+    }
+    Ok(u)
 }
 
 pub fn fetch(url: &str) -> Result<Subscription, String> {
-    let u = Url::parse(url.trim()).map_err(|_| "Неверная ссылка подписки".to_string())?;
-    if u.scheme() != "https" && u.scheme() != "http" {
-        return Err("Неверная ссылка подписки".into());
-    }
-    let mut resp = agent()
-        .get(u.as_str())
-        .header("User-Agent", "v2rayN/7.10")
-        .call()
-        .map_err(|e| match e {
+    let u = sub_url(url)?;
+    let get = |tunnel: bool| agent(tunnel).get(u.as_str()).header("User-Agent", "v2rayN/7.10").call();
+    let first = get(false);
+    let res = match first {
+        Err(ureq::Error::StatusCode(_)) | Ok(_) => first,
+        Err(_) if is_on() => get(true),
+        Err(_) => first,
+    };
+    let mut resp = res.map_err(|e| match e {
             ureq::Error::StatusCode(404) => "Подписка не найдена — проверьте ссылку".to_string(),
             ureq::Error::StatusCode(c) => format!("Сервер подписки ответил ошибкой {c}"),
             _ => "Не удалось загрузить подписку — проверьте интернет".to_string(),
@@ -457,6 +490,8 @@ pub fn connect(uri: &str, dir: &std::path::Path) -> Result<u32, String> {
         return Err("Сервер не отвечает — попробуйте другой".into());
     }
     let latency = t.elapsed().as_millis() as u32;
+    UP.store(0, Ordering::Relaxed);
+    DOWN.store(0, Ordering::Relaxed);
     UPSTREAM.store(socks, Ordering::Relaxed);
     close_all();
     Ok(latency)
@@ -473,6 +508,10 @@ pub fn stop() {
     }
 }
 
+pub fn traffic() -> (u64, u64) {
+    (UP.load(Ordering::Relaxed), DOWN.load(Ordering::Relaxed))
+}
+
 pub fn is_on() -> bool {
     UPSTREAM.load(Ordering::Relaxed) != 0
 }
@@ -481,5 +520,23 @@ pub fn core_alive() -> bool {
     match CORE.lock().unwrap().as_mut() {
         Some(c) => matches!(c.try_wait(), Ok(None)),
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sub_url;
+
+    #[test]
+    fn only_wawe_subscriptions() {
+        assert!(sub_url("https://sub.wawe.plus/AbC").is_ok());
+        assert!(sub_url(" sub.wawe.plus/AbC ").is_ok());
+        for bad in [
+            "http://sub.wawe.plus/AbC", "https://sub.wawe.plus/", "https://sub.wawe.plus.evil.ru/AbC",
+            "https://evil.ru/sub.wawe.plus/AbC", "https://sub.wawe.plus@evil.ru/AbC", "https://wawe.plus/AbC",
+            "https://sub.wawe.plus:8443/AbC", "vless://x@sub.wawe.plus:443",
+        ] {
+            assert!(sub_url(bad).is_err(), "{bad}");
+        }
     }
 }

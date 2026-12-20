@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Url};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Login {
@@ -52,7 +52,7 @@ fn now() -> u64 {
 }
 
 fn file(app: &AppHandle) -> PathBuf {
-    app.path().app_local_data_dir().unwrap_or_default().join("passwords.bin")
+    crate::data_dir(app).join("passwords.bin")
 }
 
 pub fn dpapi_protect(data: &[u8]) -> Option<Vec<u8>> {

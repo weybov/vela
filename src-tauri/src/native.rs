@@ -9,6 +9,7 @@ use tauri::{AppHandle, Webview};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
+    ContainsFullScreenElementChangedEventHandler, ContentLoadingEventHandler, WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
     BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
     ExecuteScriptCompletedHandler, FocusChangedEventHandler, ProfileAddBrowserExtensionCompletedHandler,
     ProfileGetBrowserExtensionsCompletedHandler,
@@ -31,7 +32,6 @@ fn hwnd(h: isize) -> HWND {
     HWND(h as *mut _)
 }
 
-static UI_HWND: AtomicIsize = AtomicIsize::new(0);
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
 thread_local! {
@@ -60,7 +60,6 @@ pub fn remember_ui(view: &Webview) {
     let _ = view.with_webview(|pv| unsafe {
         let mut h = HWND::default();
         if pv.controller().ParentWindow(&mut h).is_ok() {
-            UI_HWND.store(h.0 as isize, Ordering::Relaxed);
             let _ = SetWindowPos(h, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     });
@@ -95,10 +94,15 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
                         crate::on_translate_msg(&app_msg, id, s);
                     } else if s.starts_with("{\"velaMini\"") {
                         crate::on_mini_msg(&app_msg, id, s);
-                    } else if s.starts_with("{\"velaPw\"") {
+                    } else if s.starts_with("{\"velaPw\"") || s.starts_with("{\"velaExt\"") {
                         let mut src = PWSTR::null();
                         if args.Source(&mut src).is_ok() {
-                            crate::on_pw_msg(&app_msg, id, take_pwstr(src), s);
+                            let src = take_pwstr(src);
+                            if s.starts_with("{\"velaPw\"") {
+                                crate::on_pw_msg(&app_msg, id, src, s);
+                            } else {
+                                crate::on_ext_msg(&app_msg, id, src, s);
+                            }
                         }
                     }
                 }
@@ -123,6 +127,11 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
             let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
             let action = match (vk, ctrl, shift) {
                 (0x7B, _, _) => Some("devtools"),
+                (0x7A, false, _) => Some("fullscreen"),
+                (0xBB | 0x6B, true, _) => Some("zoom-in"),
+                (0xBD | 0x6D, true, _) => Some("zoom-out"),
+                (0x30 | 0x60, true, false) => Some("zoom-reset"),
+                (0x54, true, true) => Some("reopen-tab"),
                 (0x49 | 0x4A, true, true) => Some("devtools"),
                 (0x54, true, false) => Some("new-tab"),
                 (0x57, true, false) => Some("close-tab"),
@@ -144,6 +153,53 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
         let _ = controller.add_AcceleratorKeyPressed(&keys, &mut token);
 
         let Ok(core) = controller.CoreWebView2() else { return };
+
+        let app_close = app.clone();
+        let closing = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            crate::on_page_closed(&app_close, id);
+            Ok(())
+        }));
+        let _ = core.add_WindowCloseRequested(&closing, &mut token);
+
+        let app_full = app.clone();
+        let full = ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
+            let mut on = BOOL(0);
+            if let Some(s) = sender {
+                s.ContainsFullScreenElement(&mut on)?;
+            }
+            crate::on_page_fullscreen(&app_full, id, on.as_bool());
+            Ok(())
+        }));
+        let _ = core.add_ContainsFullScreenElementChanged(&full, &mut token);
+
+        let started = Rc::new(Cell::new(Instant::now()));
+        let (app_load, ctl, t0) = (app.clone(), controller.clone(), started.clone());
+        let loading = ContentLoadingEventHandler::create(Box::new(move |sender, _| {
+            t0.set(Instant::now());
+            if let Some(url) = sender.and_then(|s| source(&s)) {
+                let _ = ctl.SetZoomFactor(crate::page_zoom(&app_load, id, &url));
+            }
+            Ok(())
+        }));
+        let _ = core.add_ContentLoading(&loading, &mut token);
+
+        let app_zoom = app.clone();
+        let zoomed = ZoomFactorChangedEventHandler::create(Box::new(move |sender, _| {
+            let Some(ctl) = sender else { return Ok(()) };
+            let mut z = 1.0f64;
+            ctl.ZoomFactor(&mut z)?;
+            let Some(url) = ctl.CoreWebView2().ok().and_then(|c| source(&c)) else { return Ok(()) };
+            if started.get().elapsed() < Duration::from_millis(700) {
+                let want = crate::page_zoom(&app_zoom, id, &url);
+                if (want - z).abs() > 0.005 {
+                    let _ = ctl.SetZoomFactor(want);
+                }
+            } else {
+                crate::on_zoom(&app_zoom, id, &url, z);
+            }
+            Ok(())
+        }));
+        let _ = controller.add_ZoomFactorChanged(&zoomed, &mut token);
 
         if let Ok(c15) = core.cast::<ICoreWebView2_15>() {
             let app_fav = app.clone();
@@ -331,6 +387,50 @@ pub fn install_tab_hooks(view: &Webview, app: AppHandle, id: u32) {
     });
 }
 
+unsafe fn source(core: &ICoreWebView2) -> Option<String> {
+    let mut p = PWSTR::null();
+    core.Source(&mut p).ok()?;
+    Some(take_pwstr(p))
+}
+
+pub fn set_zoom(view: &Webview, z: f64) {
+    let _ = view.with_webview(move |pv| unsafe {
+        let _ = pv.controller().SetZoomFactor(z);
+    });
+}
+
+pub fn on_close_requested(view: &Webview, f: impl Fn() + Send + 'static) {
+    let _ = view.with_webview(move |pv| unsafe {
+        let Ok(core) = pv.controller().CoreWebView2() else { return };
+        let mut token = 0i64;
+        let h = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| { f(); Ok(()) }));
+        let _ = core.add_WindowCloseRequested(&h, &mut token);
+    });
+}
+
+pub fn set_muted(view: &Webview, on: bool) {
+    let _ = view.with_webview(move |pv| unsafe {
+        if let Some(c8) = pv.controller().CoreWebView2().ok().and_then(|c| c.cast::<ICoreWebView2_8>().ok()) {
+            let _ = c8.SetIsMuted(on);
+        }
+    });
+}
+
+pub fn set_color_scheme(view: &Webview, scheme: &str) {
+    let scheme = match scheme {
+        "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+        "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+        _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+    };
+    let _ = view.with_webview(move |pv| unsafe {
+        let Ok(core) = pv.controller().CoreWebView2() else { return };
+        let Ok(c13) = core.cast::<ICoreWebView2_13>() else { return };
+        if let Ok(p) = c13.Profile() {
+            let _ = p.SetPreferredColorScheme(scheme);
+        }
+    });
+}
+
 pub fn download_control(id: u32, action: &str) -> Option<&'static str> {
     DOWNLOADS.with(|d| {
         let d = d.borrow();
@@ -450,42 +550,6 @@ pub fn find_devtools(pid: u32, known: &[isize]) -> Option<isize> {
         let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut Ctx as isize));
     }
     ctx.found
-}
-
-pub fn embed(h: isize, parent: isize) {
-    unsafe {
-        let w = hwnd(h);
-        let _ = ShowWindow(w, SW_HIDE);
-        let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;
-        let drop = (WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0;
-        SetWindowLongPtrW(w, GWL_STYLE, ((style & !drop) | (WS_CHILD | WS_CLIPSIBLINGS).0) as isize);
-        let ex = GetWindowLongPtrW(w, GWL_EXSTYLE) as u32;
-        SetWindowLongPtrW(w, GWL_EXSTYLE, (ex & !WS_EX_APPWINDOW.0) as isize);
-        let _ = SetParent(w, Some(hwnd(parent)));
-    }
-}
-
-pub fn place_child(h: isize, x: i32, y: i32, width: i32, height: i32, caption: i32) {
-    let ui = UI_HWND.load(Ordering::Relaxed);
-    let after = if ui != 0 { hwnd(ui) } else { HWND_TOP };
-    let (y, height) = (y - caption, height + caption);
-    unsafe {
-        let _ = SetWindowPos(
-            hwnd(h),
-            Some(after),
-            x,
-            y,
-            width,
-            height,
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-        );
-    }
-}
-
-pub fn show(h: isize, visible: bool) {
-    unsafe {
-        let _ = ShowWindow(hwnd(h), if visible { SW_SHOWNA } else { SW_HIDE });
-    }
 }
 
 pub fn is_window(h: isize) -> bool {

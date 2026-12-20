@@ -205,12 +205,12 @@ function go(n, back, still) {
         </div>`;
       break;
     case 'look': {
-      const th = [['dark', 'Тёмная', '--b:#111;--p:#1c1c1c;--l:#2c2c2c'], ['light', 'Светлая', '--b:#f2f2f4;--p:#fff;--l:#ddd'],
-        ['purple', 'Фиолетовая', '--b:#120e1a;--p:#1d1728;--l:#2e2540;--a:#8b5cf6'], ['auto', 'Как в системе', '--b:#111;--p:#1c1c1c;--l:#2c2c2c']];
+      const look = (id) => `--b:${velaShade(id, 17)};--p:${velaShade(id, 28)};--l:${velaShade(id, 44)}`;
+      const th = [...['dark', 'light', 'sand', 'ocean', 'forest', 'purple', 'coffee'].map((id) => [id, VELA_THEMES[id].name, look(id)]), ['auto', 'Как в системе', look('dark')]];
       const acc = ['#2bb36a', '#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#ef4444', '#14b8a6', '#eab308'];
       const cur = window.VELA_THEME ? VELA_THEME.accent : s.accent;
       html = `<div class="kicker">Шаг 2 из 4</div><h1>Оформление</h1><div class="sub">Выберите тему и цвет акцента — Vela сразу примет новый вид.</div>
-        <div class="opts c4">${th.map(([k, n, v]) => opt(s.theme === k, `data-theme="${k}"`, `<div class="pv${k === 'auto' ? ' auto' : ''}" style="${v};--a:${k === 'purple' ? '#8b5cf6' : cur}"><b></b><u></u><i></i></div><div class="t">${n}</div>`)).join('')}</div>
+        <div class="opts c4">${th.map(([k, n, v]) => opt(s.theme === k, `data-theme="${k}"`, `<div class="pv${k === 'auto' ? ' auto' : ''}" style="${v};--a:${VELA_THEMES[k] ? VELA_THEMES[k].acc : cur}"><b></b><u></u><i></i></div><div class="t">${n}</div>`)).join('')}</div>
         <div class="accents"><span class="lbl">Цвет акцента</span>${acc.map((c) => `<i data-acc="${c}" class="${c === cur ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div>`;
       break;
     }
@@ -247,10 +247,7 @@ function go(n, back, still) {
   foot.querySelector('#finish')?.addEventListener('click', finish);
   body.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { save({ lang: b.dataset.lang }); go(step, false, true); }));
   body.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
-    const patch = { theme: b.dataset.theme };
-    if (b.dataset.theme === 'purple' && settings().accent === '#2bb36a') patch.accent = '#8b5cf6';
-    if (b.dataset.theme !== 'purple' && settings().accent === '#8b5cf6' && settings().theme === 'purple') patch.accent = '#2bb36a';
-    save(patch); go(step, false, true);
+    save({ theme: b.dataset.theme, accent: velaThemeAccent(settings().theme, b.dataset.theme, settings().accent) }); go(step, false, true);
   }));
   body.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => { save({ accent: b.dataset.acc }); go(step, false, true); }));
   body.querySelectorAll('[data-search]').forEach((b) => b.addEventListener('click', () => { save({ search: b.dataset.search }); go(step, false, true); }));

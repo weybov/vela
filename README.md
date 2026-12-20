@@ -10,7 +10,7 @@
 [![Downloads](https://img.shields.io/github/downloads/weybov/vela/total?style=for-the-badge&color=1f1f1f&label=загрузки)](https://github.com/weybov/vela/releases)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1f1f1f?style=for-the-badge&logo=windows&logoColor=white)
 
-[**Скачать для Windows**](https://github.com/weybov/vela/releases/latest/download/Vela_1.0.2_x64-setup.exe) · [Все версии](https://github.com/weybov/vela/releases)
+[**Скачать для Windows**](https://github.com/weybov/vela/releases/latest/download/Vela_1.0.3_x64-setup.exe) · [Все версии](https://github.com/weybov/vela/releases)
 
 <img src="docs/screenshots/home.png" alt="Главная страница Vela" width="100%">
 
@@ -28,7 +28,9 @@ Vela — минималистичный браузер в тёмном стил�
 | 🛡 **Встроенный VPN** | WAWE VPN (VLESS Reality на sing-box) работает только внутри браузера и не трогает остальные программы |
 | 🔑 **Менеджер паролей** | Шифрованное хранилище, автоподстановка логина и пароля прямо в поля входа |
 | 📺 **Мини-плеер** | Любое видео в отдельном окне поверх всех окон, с перемоткой и закреплением |
-| 🧩 **Расширения** | Установка расширений Chrome Web Store |
+| 🧩 **Расширения** | Установка кнопкой прямо на странице Chrome Web Store и Firefox Add-ons |
+| 🎨 **12 тем** | От чёрной до песочной, свой цвет акцента, компактные панели, фон главной страницы |
+| 🔗 **Браузер по умолчанию** | Ссылки, письма и HTML/PDF-файлы из других программ открываются в Vela |
 | 🌐 **Перевод страниц** | Перевод сайта в один клик из адресной строки |
 | 📥 **Перенос данных** | Импорт закладок, истории и паролей из Chrome, Edge, Brave, Яндекс Браузера, Opera, Vivaldi |
 | 🔔 **Свои окна разрешений** | Местоположение, камера, микрофон и уведомления — в стиле Vela |
@@ -72,7 +74,7 @@ Vela — минималистичный браузер в тёмном стил�
 | Слой | Технологии |
 |---|---|
 | Ядро | Rust, Tauri 2 (multiwebview), WebView2 / Chromium |
-| Нативная часть | `webview2-com`, `windows` — разрешения, диалоги, окна, ограничение памяти через Job Objects |
+| Нативная часть | `webview2-com`, `windows` — разрешения, диалоги, окна, масштаб, расширения |
 | Интерфейс | HTML, CSS, JavaScript без фреймворков, шрифт Onest |
 | Данные | SQLite (`rusqlite`), шифрование AES-GCM, импорт из Chromium-браузеров (DPAPI, PBKDF2) |
 | VPN | sing-box, VLESS Reality, прокси только для браузера |
@@ -131,6 +133,9 @@ npm run build
 | `Ctrl+D` | Добавить в закладки |
 | `Ctrl+H` / `Ctrl+J` | История / загрузки |
 | `Ctrl+Shift+B` | Панель закладок |
+| `Ctrl+Shift+T` | Вернуть закрытую вкладку |
+| `Ctrl+колёсико`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` | Масштаб страницы |
+| `F11` | Во весь экран |
 | `F12` | Инструменты разработчика |
 
 <div align="center">

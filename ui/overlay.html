@@ -7,6 +7,7 @@
 <title>Vela</title>
 <link rel="stylesheet" href="vela.css">
 <script src="store.js"></script>
+<script src="flags.js"></script>
 <style>
   html, body { height: 100%; overflow: hidden; background: var(--g1c); color: var(--gee); user-select: none; }
   body { border: 1px solid var(--g2f); border-radius: 12px; }
@@ -101,7 +102,36 @@
   body.wawe { --w-bg: #141917; --w-box: #1c2220; --w-box2: #252c29; --w-line: #2e3733; --w-line2: #3d4843; --w-dim: #8a958f; --w-acc: #3ced9a; --w-sh: #17734a; --w-or: #ffa53d; --w-red: #ff5d5d; background: var(--w-bg); border-color: var(--w-line); }
   .vpn { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px; color: #f4f8f6; }
   .w-head { display: flex; align-items: center; gap: 10px; }
-  .w-brand { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--w-acc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; color: var(--w-acc); }
+  .w-brand svg { width: 80px; height: 18px; flex: none; }
+  .w-brand b { height: 18px; padding: 0 6px; border-radius: 5px; background: rgb(60 237 154 / .14); font-size: 10.5px; font-weight: 800; letter-spacing: .06em; line-height: 18px; }
+  .w-flag { width: 24px; height: 24px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgb(255 255 255 / .1); }
+  .w-flag.none { display: grid; place-items: center; background: var(--w-box2); color: var(--w-dim); }
+  .w-flag.none svg { width: 15px; height: 15px; }
+  .w-ib:disabled { color: var(--w-acc); }
+  .w-ib.busy svg { animation: wspin .8s linear infinite; }
+  @keyframes wspin { to { transform: rotate(360deg); } }
+  .w-use { display: flex; align-items: baseline; gap: 6px; }
+  .w-use b { font-size: 17px; font-weight: 800; letter-spacing: -.01em; color: #f4f8f6; }
+  .w-use span { font-size: 12.5px; color: var(--w-dim); }
+  .w-use em { margin-left: auto; font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--w-acc); }
+  .w-use em.warn { color: var(--w-or); } .w-use em.bad { color: var(--w-red); }
+  .w-leg { display: flex; gap: 14px; font-size: 11.5px; color: var(--w-dim); }
+  .w-leg i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--w-acc); margin-right: 5px; }
+  .w-leg i.up { background: #2aa5ff; }
+  .w-live { display: flex; gap: 14px; font-size: 12px; color: var(--w-dim); font-variant-numeric: tabular-nums; }
+  .w-live b { color: #dfe7e3; font-weight: 700; }
+  .zm { display: flex; align-items: center; gap: 4px; padding: 8px; }
+  .zm .v { width: 56px; text-align: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .zm button { height: 34px; min-width: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--gcc); font-size: 12.5px; }
+  .zm button:hover { background: var(--g2a); color: var(--gff); }
+  .zm .rs { margin-left: auto; padding: 0 12px; background: var(--g26); }
+  .mz { height: 34px; display: flex; align-items: center; padding: 0 4px 0 10px; font-size: 13px; }
+  .mz .ic { width: 16px; margin-right: 12px; display: grid; place-items: center; color: var(--g99); }
+  .mz .lb { flex: 1; }
+  .mz button { width: 30px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--gcc); }
+  .mz button:hover { background: var(--g2a); color: var(--gff); }
+  .mz .v { width: 46px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .w-ib { width: 32px; height: 32px; border-radius: 10px; border: 1.5px solid var(--w-line); background: var(--w-box); color: var(--w-dim); display: grid; place-items: center; cursor: default; }
   .w-ib:hover { color: #fff; border-color: var(--w-line2); }
   .w-ib.armed { color: var(--w-red); border-color: var(--w-red); }
@@ -115,7 +145,9 @@
   .w-pill.wait { background: rgb(255 165 61 / .12); color: var(--w-or); }
   .w-pill.wait i { animation: wblink 1s ease-in-out infinite; }
   @keyframes wblink { 50% { opacity: .3; } }
-  .w-srv { font-size: 13px; color: var(--w-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-srv { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--w-dim); white-space: nowrap; }
+  .w-srv span { overflow: hidden; text-overflow: ellipsis; }
+  .w-srv .w-flag { width: 18px; height: 18px; }
   .w-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 0 5px 5px 0; padding: 0 18px; border: 0; border-radius: 14px; background: var(--w-acc); box-shadow: 5px 5px 0 var(--w-sh); color: #04130b; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; cursor: default; transition: transform .12s, box-shadow .12s; }
   .w-btn:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--w-sh); }
   .w-btn:disabled { opacity: .45; transform: none; }
@@ -129,8 +161,11 @@
   .w-sub .w-row { justify-content: space-between; font-size: 12.5px; color: var(--w-dim); }
   .w-days { color: #f4f8f6; font-weight: 700; }
   .w-days.warn { color: var(--w-or); }
-  .w-bar { height: 6px; border-radius: 3px; background: var(--w-box2); overflow: hidden; }
-  .w-bar i { display: block; height: 100%; background: var(--w-acc); border-radius: 3px; }
+  .w-bar { height: 8px; border-radius: 4px; background: var(--w-box2); overflow: hidden; display: flex; }
+  .w-bar i { display: block; height: 100%; background: var(--w-acc); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+  .w-bar i.up { background: #2aa5ff; }
+  .w-bar.warn i:not(.up) { background: var(--w-or); }
+  .w-bar.bad i:not(.up) { background: var(--w-red); }
   .w-label { margin: 2px 0 -4px; color: var(--w-dim); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .w-list { max-height: 232px; overflow-y: auto; padding: 0 12px; scrollbar-width: thin; scrollbar-color: var(--w-line2) transparent; }
   .w-s { display: flex; align-items: center; gap: 10px; min-height: 50px; cursor: default; }
@@ -184,6 +219,12 @@ const speed = new Map();
 
 const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  zoom: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M8 11h6M11 8v6"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  mute: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"/>',
+  sound: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/>',
@@ -208,7 +249,7 @@ const ICONS = {
 const icon = (n, s = 16) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[n] || ''}</svg>`;
 
 function act(id, data) { emitTo(UIL, 'ov-action', { id, data }); }
-function hide() { kind = null; invoke('overlay_hide'); }
+function hide() { kind = null; invoke('overlay_hide', { back: document.hasFocus() }); }
 function fit() { requestAnimationFrame(() => invoke('overlay_fit', { h: Math.ceil(root.scrollHeight) + 2 })); }
 function animate(slide) {
   root.classList.remove('in', 'slide'); void root.offsetWidth;
@@ -228,6 +269,7 @@ listen('ov', ({ payload: p }) => {
   else if (p.kind === 'notice') renderNotice(p);
   else if (p.kind === 'vpn') openVpn();
   else if (p.kind === 'pw-save') renderPwSave(p);
+  else if (p.kind === 'zoom') renderZoom(p);
   if (fresh) animate(p.kind === 'downloads');
 });
 
@@ -241,9 +283,22 @@ function renderPreview(p) {
   if (p.img) root.querySelector('.pv-img').src = p.img;
 }
 
+function renderZoom(p) {
+  const v = root.querySelector('.zm .v');
+  if (v) { v.textContent = p.zoom + '%'; return; }
+  root.innerHTML = `<div class="zm"><button data-z="out" title="Уменьшить (Ctrl и минус)">${icon('minus', 15)}</button><span class="v">${p.zoom}%</span>` +
+    `<button data-z="in" title="Увеличить (Ctrl и плюс)">${icon('plus', 15)}</button><button class="rs" data-z="reset" title="Ctrl+0">Сбросить</button></div>`;
+  const box = root.querySelector('.zm');
+  box.onmouseenter = () => act('hover', true);
+  box.onmouseleave = () => act('hover', false);
+  fit();
+}
+listen('ov-zoom', ({ payload: z }) => { const v = root.querySelector('.mz .v'); if (v) v.textContent = z + '%'; });
+
 function renderMenu(items) {
   menuItems = items; sel = -1;
-  root.innerHTML = '<div class="menu">' + items.map((it, i) => it.sep ? '<div class="sep"></div>' :
+  root.innerHTML = '<div class="menu">' + items.map((it, i) => it.sep ? '<div class="sep"></div>' : it.zoom ?
+    `<div class="mz"><span class="ic">${icon('zoom')}</span><span class="lb">Масштаб</span><button data-z="out" title="Уменьшить (Ctrl и минус)">${icon('minus', 14)}</button><span class="v">${it.zoom}%</span><button data-z="in" title="Увеличить (Ctrl и плюс)">${icon('plus', 14)}</button></div>` :
     `<div class="mi${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}" data-i="${i}">` +
     `<span class="ic">${it.img ? `<img src="${escHtml(it.img)}" alt="" style="width:16px;height:16px;border-radius:3px" onerror="this.style.visibility='hidden'">` : it.icon ? icon(it.icon) : ''}</span><span class="lb">${escHtml(it.label)}</span>` +
     (it.check ? `<span class="chk">${icon('check')}</span>` : '') +
@@ -253,12 +308,12 @@ function renderMenu(items) {
 }
 function pick(i) {
   const it = menuItems[i];
-  if (!it || it.sep || it.disabled) return;
+  if (!it || it.sep || it.zoom || it.disabled) return;
   hide();
   act(it.id, it.data);
 }
 function moveSel(d) {
-  const idx = menuItems.map((it, i) => (!it.sep && !it.disabled ? i : -1)).filter((i) => i >= 0);
+  const idx = menuItems.map((it, i) => (!it.sep && !it.zoom && !it.disabled ? i : -1)).filter((i) => i >= 0);
   if (!idx.length) return;
   const cur = idx.indexOf(sel);
   sel = idx[(cur + d + idx.length) % idx.length];
@@ -271,6 +326,8 @@ root.addEventListener('mousemove', (e) => {
   if (i !== sel) { sel = i; root.querySelectorAll('.mi').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel)); }
 });
 root.addEventListener('click', (e) => {
+  const z = e.target.closest('[data-z]');
+  if (z) { act('zoom-step', z.dataset.z); return; }
   const pin = kind === 'menu' && e.target.closest('[data-pin]');
   if (pin) {
     const it = menuItems[+pin.closest('.mi').dataset.i];
@@ -506,6 +563,43 @@ const VPN_BOT = 'https://t.me/wawevpn_bot';
 let vpnState = { state: 'off' }, vpnPings = {}, vpnBusy = false, vpnErr = '', vpnFlash = '';
 const vpnData = () => Store.get('vpn', {});
 const vpnSave = (d) => Store.set('vpn', d);
+const BRAND = '<span class="w-brand"><svg viewBox="0 0 53 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M5.95637 6.00013C5.95637 5.38762 5.8366 4.78111 5.60391 4.21523C5.37121 3.64933 5.03015 3.13516 4.60018 2.70205C4.17021 2.26894 3.65977 1.92537 3.09799 1.69098C2.53622 1.45658 1.93411 1.33594 1.32605 1.33594V6.00013H5.95637Z"/><path d="M1.32605 6C1.32605 6.61251 1.44582 7.21902 1.67851 7.78491C1.9112 8.3508 2.25227 8.86497 2.68224 9.29809C3.1122 9.7312 3.62264 10.0748 4.18443 10.3092C4.7462 10.5435 5.3483 10.6642 5.95637 10.6642V6H1.32605Z"/><path d="M10.6199 6.00013C10.6199 5.38762 10.5002 4.78111 10.2675 4.21523C10.0348 3.64933 9.69372 3.13516 9.26376 2.70205C8.83379 2.26894 8.32335 1.92537 7.76157 1.69098C7.19979 1.45658 6.59769 1.33594 5.98962 1.33594V6.00013H10.6199Z"/><path d="M5.98962 6C5.98962 6.61251 6.10939 7.21902 6.34208 7.78491C6.57478 8.3508 6.91584 8.86497 7.34581 9.29809C7.77578 9.7312 8.28622 10.0748 8.848 10.3092C9.40977 10.5435 10.0119 10.6642 10.6199 10.6642V6H5.98962Z"/><path d="M15.2502 6.00013C15.2502 5.38762 15.1304 4.78111 14.8978 4.21523C14.665 3.64933 14.324 3.13516 13.894 2.70205C13.464 2.26894 12.9536 1.92537 12.3918 1.69098C11.8301 1.45658 11.2279 1.33594 10.6199 1.33594V6.00013H15.2502Z"/><path d="M10.6199 6C10.6199 6.61251 10.7396 7.21902 10.9723 7.78491C11.205 8.3508 11.546 8.86497 11.976 9.29809C12.406 9.7312 12.9165 10.0748 13.4783 10.3092C14.04 10.5435 14.6422 10.6642 15.2502 10.6642V6H10.6199Z"/><path d="M16.5763 6.00013C16.5763 5.38762 16.6961 4.78111 16.9287 4.21523C17.1614 3.64933 17.5025 3.13516 17.9325 2.70205C18.3624 2.26894 18.8729 1.92537 19.4347 1.69098C19.9964 1.45658 20.5986 1.33594 21.2066 1.33594V6.00013H16.5763Z"/><path d="M21.2066 6C21.2066 6.61251 21.0868 7.21902 20.8542 7.78491C20.6215 8.3508 20.2804 8.86497 19.8504 9.29809C19.4205 9.7312 18.91 10.0748 18.3482 10.3092C17.7865 10.5435 17.1843 10.6642 16.5763 10.6642V6H21.2066Z"/><path d="M25.837 6.00013C25.837 5.38762 25.7172 4.78111 25.4846 4.21523C25.2518 3.64933 24.9108 3.13516 24.4808 2.70205C24.0508 2.26894 23.5404 1.92537 22.9786 1.69098C22.4168 1.45658 21.8147 1.33594 21.2067 1.33594V6.00013H25.837Z"/><path d="M21.2067 6C21.2067 6.61251 21.3265 7.21902 21.5591 7.78491C21.7918 8.3508 22.1328 8.86497 22.5628 9.29809C22.9928 9.7312 23.5033 10.0748 24.0651 10.3092C24.6268 10.5435 25.229 10.6642 25.837 10.6642V6H21.2067Z"/><path d="M31.7934 6.00013C31.7934 5.38763 31.6736 4.78111 31.441 4.21523C31.2083 3.64933 30.8672 3.13516 30.4372 2.70205C30.0073 2.26894 29.4968 1.92538 28.935 1.69098C28.3733 1.45658 27.7711 1.33594 27.1631 1.33594V6.00013H31.7934Z"/><path d="M27.1631 6C27.1631 6.61251 27.2829 7.21902 27.5155 7.78491C27.7482 8.3508 28.0893 8.86497 28.5192 9.29809C28.9492 9.7312 29.4597 10.0748 30.0215 10.3092C30.5832 10.5435 31.1854 10.6642 31.7934 10.6642V6H27.1631Z"/><path d="M36.4569 6.00013C36.4569 5.38763 36.3371 4.78111 36.1044 4.21523C35.8717 3.64933 35.5307 3.13516 35.1007 2.70205C34.6707 2.26894 34.1603 1.92538 33.5984 1.69098C33.0367 1.45658 32.4346 1.33594 31.8265 1.33594V6.00013H36.4569Z"/><path d="M31.8265 6C31.8265 6.61251 31.9463 7.21902 32.1789 7.78491C32.4117 8.3508 32.7527 8.86497 33.1827 9.29809C33.6127 9.7312 34.1231 10.0748 34.685 10.3092C35.2467 10.5435 35.8488 10.6642 36.4569 10.6642V6H31.8265Z"/><path d="M41.0871 6.00013C41.0871 5.38763 40.9673 4.78111 40.7347 4.21523C40.502 3.64933 40.1609 3.13516 39.7309 2.70205C39.301 2.26894 38.7905 1.92538 38.2287 1.69098C37.667 1.45658 37.0648 1.33594 36.4568 1.33594V6.00013H41.0871Z"/><path d="M36.4568 6C36.4568 6.61251 36.5766 7.21902 36.8092 7.78491C37.0419 8.3508 37.383 8.86497 37.813 9.29809C38.2429 9.7312 38.7534 10.0748 39.3152 10.3092C39.8769 10.5435 40.4791 10.6642 41.0871 10.6642V6H36.4568Z"/><path d="M47.0435 10.6642C46.4355 10.6642 45.8333 10.5435 45.2716 10.3092C44.7098 10.0748 44.1994 9.7312 43.7694 9.29809C43.3394 8.86497 42.9984 8.3508 42.7656 7.78491C42.533 7.21902 42.4132 6.61251 42.4132 6H47.0435V10.6642Z"/><path d="M47.0436 6C47.6516 6 48.2538 6.12066 48.8155 6.35505C49.3773 6.58945 49.8877 6.93299 50.3177 7.36611C50.7477 7.79922 51.0888 8.31341 51.3215 8.8793C51.5541 9.44518 51.6739 10.0517 51.6739 10.6642H47.0436V6Z"/><path d="M47.0435 1.33594C46.4355 1.33594 45.8333 1.45658 45.2716 1.69097C44.7098 1.92537 44.1994 2.26893 43.7694 2.70205C43.3394 3.13516 42.9984 3.64933 42.7656 4.21523C42.533 4.78111 42.4132 5.38762 42.4132 6.00013H47.0435V1.33594Z"/><path d="M47.0436 6.00013C47.6516 6.00013 48.2538 5.87949 48.8155 5.6451C49.3773 5.41069 49.8877 5.06714 50.3177 4.63402C50.7477 4.20091 51.0888 3.68674 51.3215 3.12084C51.5541 2.55496 51.6739 1.94845 51.6739 1.33594H47.0436V6.00013Z"/></svg><b>VPN</b></span>';
+const vpnUrl = (raw) => {
+  try {
+    const u = new URL(/:\/\//.test(raw) ? raw : 'https://' + raw);
+    return u.protocol === 'https:' && u.host === 'sub.wawe.plus' && !u.username && u.pathname.length > 1 ? u.href : null;
+  } catch { return null; }
+};
+let vpnScroll = 0, vpnSpin = false, vpnNote = '', vpnLive = null, vpnTimer = 0;
+async function vpnTick() {
+  clearTimeout(vpnTimer);
+  if (kind !== 'vpn' || vpnState.state !== 'on') { vpnLive = null; return; }
+  const [up, down] = await invoke('vpn_traffic').catch(() => [0, 0]);
+  vpnLive = { up, down };
+  const el = root.querySelector('.w-live');
+  if (el) el.innerHTML = liveHtml();
+  vpnTimer = setTimeout(vpnTick, 1000);
+}
+const liveHtml = () => `<span>За сеанс</span><span>↓ <b>${fmtBytes(vpnLive?.down || 0)}</b></span><span>↑ <b>${fmtBytes(vpnLive?.up || 0)}</b></span>`;
+async function vpnReload() {
+  if (vpnSpin) return;
+  vpnSpin = true; vpnErr = ''; vpnNote = ''; vpnPings = {};
+  renderVpn();
+  const t = Date.now();
+  await vpnRefresh(true);
+  await vpnPingAll();
+  const left = 600 - (Date.now() - t);
+  if (left > 0) await new Promise((r) => setTimeout(r, left));
+  vpnSpin = false;
+  if (!vpnErr) vpnNote = 'Подписка обновлена';
+  if (kind === 'vpn') renderVpn();
+  setTimeout(() => { vpnNote = ''; if (kind === 'vpn' && !vpnSpin) renderVpn(); }, 3000);
+}
+function agoTxt(ts) {
+  if (!ts) return '';
+  const m = Math.floor((Date.now() - ts) / 60000), h = Math.floor(m / 60);
+  return m < 1 ? 'обновлено только что' : m < 60 ? `обновлено ${m} мин назад` : h < 24 ? `обновлено ${h} ч назад` : `обновлено ${Math.floor(h / 24)} дн назад`;
+}
 function daysLeft(exp) { return exp ? Math.ceil((exp * 1000 - Date.now()) / 86400000) : null; }
 function plural(n, a, b, c) { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c; }
 
@@ -572,20 +666,33 @@ function wLevel(ms) { return ms == null ? 1 : ms < 150 ? 3 : ms < 300 ? 2 : 1; }
 function renderVpn() {
   document.body.classList.add('wawe');
   const d = vpnData();
+  if (d.url && !vpnUrl(d.url)) {
+    vpnSave({});
+    if (vpnState.state !== 'off') { invoke('vpn_disconnect'); vpnState = { state: 'off' }; }
+    vpnErr = 'Прежняя подписка не от WAWE VPN — добавьте ссылку sub.wawe.plus';
+    return renderVpn();
+  }
   if (!d.url || !d.sub) {
-    root.innerHTML = `<div class="vpn"><div class="w-head"><span class="w-brand">WAWE VPN</span></div>
+    root.innerHTML = `<div class="vpn"><div class="w-head">${BRAND}</div>
       <div class="w-box w-hero"><div class="w-title">VPN для браузера</div>
       <div class="w-lead">Работает только в Vela — остальные программы на компьютере не затрагивает.</div>
       <button class="w-btn" id="vBot">${icon('open', 16)}Получить подписку</button></div>
       <div class="w-label">Ссылка подписки</div>
-      <form id="vForm" class="w-add"><input id="vUrl" placeholder="https://…" spellcheck="false" autocomplete="off">
+      <form id="vForm" class="w-add"><input id="vUrl" placeholder="https://sub.wawe.plus/…" spellcheck="false" autocomplete="off">
       <button class="w-btn ghost small" ${vpnBusy ? 'disabled' : ''}>${vpnBusy ? 'Загрузка…' : 'Добавить'}</button></form>
       ${vpnErr ? `<div class="w-msg err">${escHtml(vpnErr)}</div>` : ''}</div>`;
     root.querySelector('#vBot').onclick = () => { act('open-url', VPN_BOT); hide(); };
     root.querySelector('#vForm').onsubmit = async (e) => {
       e.preventDefault();
-      const url = root.querySelector('#vUrl').value.trim();
-      if (!url || vpnBusy) return;
+      const raw = root.querySelector('#vUrl').value.trim();
+      if (!raw || vpnBusy) return;
+      const url = vpnUrl(raw);
+      if (!url) {
+        vpnErr = 'Подходит только подписка WAWE VPN — ссылка вида https://sub.wawe.plus/…';
+        renderVpn();
+        root.querySelector('#vUrl').value = raw;
+        return;
+      }
       vpnBusy = true; vpnErr = ''; renderVpn();
       try {
         const sub = await invoke('vpn_fetch', { url });
@@ -603,34 +710,42 @@ function renderVpn() {
   const days = daysLeft(sub.expire);
   const daysTxt = days == null ? 'Бессрочная подписка' : days <= 0 ? 'Подписка закончилась' : `Осталось ${days} ${plural(days, 'день', 'дня', 'дней')}`;
   const used = sub.upload + sub.download;
-  const traffic = sub.total ? `${fmtBytes(used)} из ${fmtBytes(sub.total)}` : `${fmtBytes(used)} · без лимита`;
+  const pct = sub.total ? Math.min(100, used / sub.total * 100) : null;
+  const lvl = pct == null ? '' : pct >= 90 ? 'bad' : pct >= 75 ? 'warn' : '';
+  const span = pct == null ? (used ? 100 : 0) : pct;
+  const upW = used ? span * sub.upload / used : 0;
+  const traffic = `<div class="w-use"><b>${fmtBytes(used)}</b><span>${sub.total ? 'из ' + fmtBytes(sub.total) : 'использовано'}</span><em class="${lvl}">${pct == null ? 'Без лимита' : pct.toFixed(pct < 10 && pct > 0 ? 1 : 0).replace('.', ',') + '%'}</em></div>
+      <div class="w-bar ${lvl}"><i style="width:${span - upW}%"></i><i class="up" style="width:${upW}%"></i></div>
+      <div class="w-leg"><span><i></i>Скачано ${fmtBytes(sub.download)}</span><span><i class="up"></i>Отправлено ${fmtBytes(sub.upload)}</span></div>`;
   const pill = st === 'on' ? '<span class="w-pill on"><i></i>Подключено</span>' : st === 'connecting' ? '<span class="w-pill wait"><i></i>Подключение…</span>' : '<span class="w-pill"><i></i>Отключено</span>';
   const srvName = vpnState.name || sub.servers.find((x) => x.uri === d.selected)?.name || 'Выберите сервер';
   const rows = sub.servers.map((s, i) => {
     const ms = vpnPings[s.uri], has = s.uri in vpnPings, l = has ? wLevel(ms) : 0;
     const cur = s.uri === d.selected;
-    return `<div class="w-s${cur ? ' cur' : ''}" data-i="${i}"><span class="w-chk"></span><span class="w-sn">${escHtml(s.name)}</span>` +
-      `<span class="w-sig" data-l="${l}"><i></i><i></i><i></i></span><span class="w-ms" data-l="${l}">${has ? (ms == null ? 'нет связи' : ms + ' мс') : '…'}</span></div>`;
+    return `<div class="w-s${cur ? ' cur' : ''}" data-i="${i}">${flagHtml(s.name)}<span class="w-sn">${escHtml(plainName(s.name))}</span>` +
+      `<span class="w-sig" data-l="${l}"><i></i><i></i><i></i></span><span class="w-ms" data-l="${l}">${has ? (ms == null ? 'нет связи' : ms + ' мс') : '…'}</span><span class="w-chk"></span></div>`;
   }).join('');
   root.innerHTML = `<div class="vpn">
-    <div class="w-head"><span class="w-brand">${escHtml(sub.title || 'WAWE VPN')}</span>
-      <button class="w-ib" id="vRef" title="Обновить подписку и пинг">${icon('refresh', 15)}</button>
+    <div class="w-head">${BRAND}
+      <button class="w-ib${vpnSpin ? ' busy' : ''}" id="vRef" title="Обновить подписку и пинг" ${vpnSpin ? 'disabled' : ''}>${icon('refresh', 15)}</button>
       <button class="w-ib" id="vDel" title="Удалить подписку">${icon('trash', 15)}</button></div>
     <div class="w-box w-stat">
       <div class="w-row"><div class="w-title">VPN</div>${pill}</div>
-      <div class="w-srv">${escHtml(srvName)}${st === 'on' && vpnState.ms ? ` · ${vpnState.ms} мс` : ''}</div>
+      <div class="w-srv">${countryOf(srvName) ? flagHtml(srvName) : ''}<span>${escHtml(plainName(srvName))}${st === 'on' && vpnState.ms ? ` · ${vpnState.ms} мс` : ''}</span></div>
+      ${st === 'on' ? `<div class="w-live">${liveHtml()}</div>` : ''}
       <button class="w-btn${st === 'on' ? ' off' : ''}" id="vPow" ${st === 'connecting' ? 'disabled' : ''}>${POWER}${st === 'on' ? 'Отключить' : st === 'connecting' ? 'Подключение…' : 'Подключить'}</button>
     </div>
     ${vpnFlash ? `<div class="w-msg ok">${escHtml(vpnFlash)}</div>` : ''}
+    ${vpnNote ? `<div class="w-msg ok">${escHtml(vpnNote)}</div>` : ''}
     ${vpnErr ? `<div class="w-msg err">${escHtml(vpnErr)}</div>` : ''}
-    <div class="w-box w-sub"><div class="w-row"><span class="w-days${days != null && days <= 3 ? ' warn' : ''}">${daysTxt}</span><span>${traffic}</span></div>
-      ${sub.total ? `<div class="w-bar"><i style="width:${Math.min(100, used / sub.total * 100)}%"></i></div>` : ''}</div>
+    <div class="w-box w-sub">${traffic}
+      <div class="w-row"><span class="w-days${days != null && days <= 3 ? ' warn' : ''}">${daysTxt}</span><span>${vpnSpin ? 'обновляем…' : agoTxt(d.updated)}</span></div></div>
     <div class="w-label">Локации</div>
     <div class="w-box w-list">${rows}</div>
     <button class="w-btn ghost small" id="vBot">${icon('open', 15)}${days != null && days <= 3 ? 'Продлить подписку' : 'Подписка в Telegram'}</button>
   </div>`;
   root.querySelector('#vPow').onclick = vpnToggle;
-  root.querySelector('#vRef').onclick = async () => { await vpnRefresh(true); vpnPingAll(); };
+  root.querySelector('#vRef').onclick = vpnReload;
   let armed = false;
   root.querySelector('#vDel').onclick = async (e) => {
     if (!armed) { armed = true; e.currentTarget.classList.add('armed'); e.currentTarget.title = 'Нажмите ещё раз, чтобы удалить'; return; }
@@ -647,16 +762,21 @@ function renderVpn() {
     if (st === 'on' || st === 'connecting') vpnConnect(s);
     else { vpnSave({ ...vpnData(), selected: s.uri }); renderVpn(); }
   };
+  const list = root.querySelector('.w-list');
+  list.scrollTop = vpnScroll;
+  list.onscroll = () => { vpnScroll = list.scrollTop; };
   fit();
+  if (st === 'on' && !vpnLive) { vpnLive = { up: 0, down: 0 }; vpnTick(); }
 }
 async function openVpn() {
+  vpnLive = null;
   try { if (await invoke('vpn_status')) { if (vpnState.state !== 'on') vpnState = { state: 'on', name: vpnState.name }; } else if (!vpnBusy) vpnState = { state: 'off' }; } catch {}
   renderVpn();
   vpnRefresh(false).then(vpnPingAll);
 }
 
 window.addEventListener('blur', () => {
-  if (kind === 'menu' || kind === 'downloads' || kind === 'notice' || kind === 'vpn') hide();
+  if (kind === 'menu' || kind === 'downloads' || kind === 'notice' || kind === 'vpn' || kind === 'zoom') hide();
 });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .msg')) e.preventDefault(); });
 </script>

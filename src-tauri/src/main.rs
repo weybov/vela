@@ -21,13 +21,17 @@ mod vpn;
 mod passwords;
 #[cfg(windows)]
 mod import;
+#[cfg(windows)]
+mod instance;
+#[cfg(windows)]
+mod defaults;
 
 const UI: &str = "ui";
 const MAIN: &str = "main";
 const OVERLAY: &str = "overlay";
 const HOME: &str = "home.html";
 const PAGES: &[&str] = &["settings", "history", "downloads", "extensions"];
-const DEVTOOLS_CAPTION: f64 = 29.0;
+const ZOOMS: &[f64] = &[0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0];
 const BG: tauri::window::Color = tauri::window::Color(17, 17, 17, 255);
 const SEARCH_ENGINES: &[(&str, &str)] = &[
     ("yandex", "https://yandex.ru/search/?text="),
@@ -46,6 +50,14 @@ struct Win {
     active: Option<u32>,
     ui_extra: f64,
     overlay: (f64, f64, f64),
+    f11: bool,
+    page_full: Option<u32>,
+}
+
+impl Win {
+    fn full(&self) -> bool {
+        self.f11 || self.page_full.is_some()
+    }
 }
 
 struct Tabs {
@@ -69,6 +81,10 @@ struct Tabs {
     minis: HashSet<u32>,
     hidden_at: HashMap<u32, std::time::Instant>,
     sleep_mins: u64,
+    zoom: f64,
+    sites: HashMap<String, f64>,
+    zooms: HashMap<u32, f64>,
+    mail: String,
 }
 
 impl Default for Tabs {
@@ -94,6 +110,10 @@ impl Default for Tabs {
             minis: HashSet::new(),
             hidden_at: HashMap::new(),
             sleep_mins: 15,
+            zoom: 1.0,
+            sites: HashMap::new(),
+            zooms: HashMap::new(),
+            mail: "yandex".into(),
         }
     }
 }
@@ -195,6 +215,11 @@ fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, Tabs> {
     app.state::<State>().inner().0.lock().unwrap()
 }
 
+pub(crate) fn data_dir(app: &AppHandle) -> std::path::PathBuf {
+    let dir = app.path().app_local_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    if cfg!(debug_assertions) { dir.with_file_name("ru.vela.browser.dev") } else { dir }
+}
+
 fn app_url(app: &AppHandle, file: &str) -> Option<Url> {
     ui_view(app).ok()?.url().ok()?.join(file).ok()
 }
@@ -233,31 +258,14 @@ fn resolve(app: &AppHandle, input: &str) -> Url {
     u
 }
 
-fn devtools_width(app: &AppHandle, win: &Window) -> u32 {
-    let open = {
-        let t = state(app);
-        t.active_in(win.label()).and_then(|id| t.devtools.get(&id).copied())
-    };
-    match open {
-        #[cfg(windows)]
-        Some(h) if native::is_window(h) => {
-            let w = win.inner_size().unwrap_or_default().width;
-            let scale = win.scale_factor().unwrap_or(1.0);
-            ((w as f64 * 0.38).max(380.0 * scale) as u32).min(w.saturating_sub(200))
-        }
-        _ => 0,
-    }
-}
-
 fn content_rect(app: &AppHandle, win: &Window) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let scale = win.scale_factor().unwrap_or(1.0);
     let size = win.inner_size().unwrap_or_default();
-    let top = (state(app).top * scale).round() as u32;
-    let dev = devtools_width(app, win);
-    (
-        PhysicalPosition::new(0, top as i32),
-        PhysicalSize::new(size.width.saturating_sub(dev), size.height.saturating_sub(top)),
-    )
+    let top = {
+        let t = state(app);
+        if t.wins.get(win.label()).is_some_and(|w| w.full()) { 0 } else { (t.top * scale).round() as u32 }
+    };
+    (PhysicalPosition::new(0, top as i32), PhysicalSize::new(size.width, size.height.saturating_sub(top)))
 }
 
 fn layout_all(app: &AppHandle) {
@@ -291,18 +299,304 @@ fn layout(app: &AppHandle, w: &str) {
         let _ = view.set_position(pos);
         let _ = view.set_size(sz);
     }
-    #[cfg(windows)]
-    {
-        let t = state(app);
-        for (id, h) in t.devtools.iter().filter(|(id, _)| t.owner.get(id).is_some_and(|o| o == w)) {
-            if Some(*id) == active {
-                let caption = (DEVTOOLS_CAPTION * scale).round() as i32;
-                native::place_child(*h, sz.width as i32, pos.y, (size.width - sz.width) as i32, sz.height as i32, caption);
-            } else {
-                native::show(*h, false);
-            }
+}
+
+fn apply_full(app: &AppHandle, w: &str) {
+    let full = state(app).wins.get(w).is_some_and(|x| x.full());
+    let Some(win) = app.get_window(w) else { return };
+    if win.is_fullscreen().unwrap_or(false) != full {
+        let _ = win.set_fullscreen(full);
+    }
+    if let Some(ov) = app.get_webview(&ov_label(w)) {
+        let _ = ov.hide();
+        let _ = app.emit_to(ui_label(w).as_str(), "overlay-hidden", ());
+    }
+    if let Some(ui) = app.get_webview(&ui_label(w)) {
+        let _ = if full { ui.hide() } else { ui.show() };
+    }
+    layout(app, w);
+    if full {
+        let active = state(app).active_in(w);
+        if let Some(v) = active.and_then(|id| app.get_webview(&label(id))) {
+            let _ = v.set_focus();
         }
     }
+}
+
+fn toggle_f11(app: &AppHandle, w: &str) {
+    if w == MAIN && app.get_webview(WELCOME).is_some() {
+        return;
+    }
+    {
+        let mut t = state(app);
+        let win = t.win(w);
+        if win.full() {
+            win.f11 = false;
+            let page = win.page_full.take();
+            drop(t);
+            if let Some(v) = page.and_then(|id| app.get_webview(&label(id))) {
+                let _ = v.eval("document.exitFullscreen&&document.exitFullscreen().catch(()=>{})");
+            }
+        } else {
+            win.f11 = true;
+        }
+    }
+    apply_full(app, w);
+}
+
+pub(crate) fn on_page_fullscreen(app: &AppHandle, id: u32, on: bool) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(w) = owner(&app, id) else { return };
+        {
+            let mut t = state(&app);
+            if t.minis.contains(&id) || (on && t.active_in(&w) != Some(id)) {
+                return;
+            }
+            let win = t.win(&w);
+            if on {
+                win.page_full = Some(id);
+            } else if win.page_full == Some(id) {
+                win.page_full = None;
+            } else {
+                return;
+            }
+        }
+        apply_full(&app, &w);
+    });
+}
+
+#[tauri::command]
+async fn toggle_fullscreen(app: AppHandle, webview: tauri::Webview) {
+    toggle_f11(&app, &win_of(&webview));
+}
+
+pub(crate) fn on_page_closed(app: &AppHandle, id: u32) {
+    let _ = app.emit_to(tab_ui(app, id).as_str(), "tab-close", id);
+}
+
+fn site_of(url: &str) -> Option<String> {
+    let u = Url::parse(url).ok()?;
+    match u.scheme() {
+        "http" | "https" => u.host_str().map(|h| h.trim_start_matches("www.").to_string()),
+        "file" => Some("file".into()),
+        _ => None,
+    }
+}
+
+fn zoom_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    Some(data_dir(app).join("zoom.json"))
+}
+
+fn emit_zoom(app: &AppHandle, id: u32, zoom: f64, user: bool) {
+    let base = state(app).zoom;
+    let _ = app.emit_to(
+        tab_ui(app, id).as_str(),
+        "tab-zoom",
+        serde_json::json!({ "id": id, "zoom": (zoom * 100.0).round(), "base": (base * 100.0).round(), "user": user }),
+    );
+}
+
+pub(crate) fn page_zoom(app: &AppHandle, id: u32, url: &str) -> f64 {
+    let z = {
+        let mut t = state(app);
+        let z = site_of(url).and_then(|s| t.sites.get(&s).copied()).unwrap_or(t.zoom);
+        t.zooms.insert(id, z);
+        z
+    };
+    emit_zoom(app, id, z, false);
+    z
+}
+
+pub(crate) fn on_zoom(app: &AppHandle, id: u32, url: &str, z: f64) {
+    let site = site_of(url);
+    let same: Vec<u32> = {
+        let mut t = state(app);
+        if t.zooms.get(&id).is_some_and(|old| (old - z).abs() < 0.005) {
+            return;
+        }
+        t.zooms.insert(id, z);
+        let Some(s) = &site else {
+            drop(t);
+            emit_zoom(app, id, z, true);
+            return;
+        };
+        if (z - t.zoom).abs() < 0.005 {
+            t.sites.remove(s);
+        } else {
+            t.sites.insert(s.clone(), z);
+        }
+        if let Some((p, data)) = zoom_path(app).zip(serde_json::to_vec(&t.sites).ok()) {
+            let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
+            let _ = std::fs::write(p, data);
+        }
+        let ids: Vec<u32> = t
+            .meta
+            .iter()
+            .filter(|(k, m)| **k != id && m.url.as_deref().and_then(site_of) == site)
+            .map(|(k, _)| *k)
+            .collect();
+        for i in &ids {
+            t.zooms.insert(*i, z);
+        }
+        ids
+    };
+    emit_zoom(app, id, z, true);
+    #[cfg(windows)]
+    for i in same {
+        if let Some(v) = app.get_webview(&label(i)) {
+            native::set_zoom(&v, z);
+            emit_zoom(app, i, z, false);
+        }
+    }
+}
+
+fn zoom_step(app: &AppHandle, id: u32, step: &str) {
+    let Some(view) = app.get_webview(&label(id)) else { return };
+    let Ok(url) = view.url() else { return };
+    let (now, base) = {
+        let t = state(app);
+        (t.zooms.get(&id).copied().unwrap_or(t.zoom), t.zoom)
+    };
+    let z = match step {
+        "in" => ZOOMS.iter().copied().find(|z| *z > now + 0.005).unwrap_or(now),
+        "out" => ZOOMS.iter().rev().copied().find(|z| *z < now - 0.005).unwrap_or(now),
+        _ => base,
+    };
+    if (z - now).abs() < 0.005 {
+        emit_zoom(app, id, z, true);
+        return;
+    }
+    #[cfg(windows)]
+    native::set_zoom(&view, z);
+    on_zoom(app, id, url.as_str(), z);
+}
+
+#[tauri::command]
+async fn tab_zoom(app: AppHandle, id: u32, step: String) {
+    zoom_step(&app, id, &step);
+}
+
+#[tauri::command]
+async fn set_zoom_base(app: AppHandle, pct: f64) {
+    let z = (pct / 100.0).clamp(0.25, 5.0);
+    let ids: Vec<(u32, String)> = {
+        let mut t = state(&app);
+        if (t.zoom - z).abs() < 0.005 {
+            return;
+        }
+        t.zoom = z;
+        t.meta.iter().filter_map(|(k, m)| Some((*k, m.url.clone()?))).collect()
+    };
+    #[cfg(windows)]
+    for (id, url) in ids {
+        if let Some(v) = app.get_webview(&label(id)) {
+            let z = page_zoom(&app, id, &url);
+            native::set_zoom(&v, z);
+        }
+    }
+}
+
+#[tauri::command]
+async fn tab_mute(app: AppHandle, id: u32, on: bool) {
+    #[cfg(windows)]
+    if let Some(v) = app.get_webview(&label(id)) {
+        native::set_muted(&v, on);
+    }
+}
+
+#[tauri::command]
+async fn set_color_scheme(app: AppHandle, scheme: String) {
+    #[cfg(windows)]
+    if let Ok(ui) = ui_view(&app) {
+        native::set_color_scheme(&ui, &scheme);
+    }
+}
+
+fn open_external(app: &AppHandle, urls: Vec<String>) {
+    let (w, mail) = {
+        let t = state(app);
+        let ok = |k: &String| t.wins.contains_key(k) && t.spare.as_ref() != Some(k);
+        let w = if ok(&t.focused) { Some(t.focused.clone()) } else { t.wins.keys().find(|k| ok(k)).cloned() };
+        (w, t.mail.clone())
+    };
+    let Some(w) = w else { return };
+    for u in urls.iter().take(20).filter_map(|u| defaults::target(u, &mail)) {
+        if let Ok(id) = create_tab(app, &w, Some(u)) {
+            let _ = app.emit_to(ui_label(&w).as_str(), "tab-opened", id);
+            activate_tab(app, id);
+        }
+    }
+    if let Some(win) = app.get_window(&w) {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+static STARTUP: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+async fn startup_urls(app: AppHandle, mail: String) -> Vec<String> {
+    state(&app).mail = mail.clone();
+    let raw = std::mem::take(&mut *STARTUP.lock().unwrap());
+    raw.iter().filter_map(|u| defaults::target(u, &mail)).map(|u| u.to_string()).collect()
+}
+
+#[tauri::command]
+async fn set_mail(app: AppHandle, mail: String) {
+    state(&app).mail = mail;
+}
+
+#[tauri::command]
+async fn default_status() -> defaults::Status {
+    defaults::status()
+}
+
+#[tauri::command]
+async fn default_set() -> Result<(), String> {
+    defaults::register().map_err(|e| format!("Не удалось зарегистрировать браузер: {e}"))?;
+    defaults::open_settings();
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExtMsg {
+    vela_ext: String,
+    id: String,
+}
+
+pub(crate) fn on_ext_msg(app: &AppHandle, tab: u32, source: String, json: String) {
+    let Some(store) = store_of(&source) else { return };
+    let Ok(m) = serde_json::from_str::<ExtMsg>(&json) else { return };
+    if !ext::valid_id(store, &m.id) || !matches!(m.vela_ext.as_str(), "query" | "install") {
+        return;
+    }
+    let _ = app.emit_to(
+        tab_ui(app, tab).as_str(),
+        "ext-page",
+        serde_json::json!({ "tab": tab, "action": m.vela_ext, "store": store, "id": m.id }),
+    );
+}
+
+fn store_of(url: &str) -> Option<&'static str> {
+    let u = Url::parse(url).ok().filter(|u| u.scheme() == "https")?;
+    match u.host_str()? {
+        "chromewebstore.google.com" => Some("chrome"),
+        "addons.mozilla.org" => Some("firefox"),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+async fn ext_page_state(app: AppHandle, tab: u32, id: String, state: String) {
+    let Some(view) = app.get_webview(&label(tab)) else { return };
+    if view.url().ok().and_then(|u| store_of(u.as_str())).is_none() {
+        return;
+    }
+    let detail = serde_json::json!({ "id": id, "state": state });
+    let _ = view.eval(format!("window.dispatchEvent(new CustomEvent('vela-ext',{{detail:{detail}}}))"));
 }
 
 fn snapshot(app: &AppHandle, id: u32) {
@@ -352,6 +646,8 @@ fn build_tab(app: &AppHandle, id: u32, url: Option<Url>) -> tauri::Result<()> {
         .initialization_script(tr)
         .initialization_script(PASSWORDS_JS)
         .initialization_script(MINI_JS)
+        .initialization_script(STORE_JS)
+        .zoom_hotkeys_enabled(true)
         .additional_browser_args(browser_args())
         .browser_extensions_enabled(true)
         .background_color(state(app).bg)
@@ -412,7 +708,8 @@ fn open_popup(app: &AppHandle, features: tauri::webview::NewWindowFeatures) -> O
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let bg = state(app).bg;
-    tauri::WebviewWindowBuilder::new(app, format!("popup-{n}"), WebviewUrl::External("about:blank".parse().ok()?))
+    let name = format!("popup-{n}");
+    let win = tauri::WebviewWindowBuilder::new(app, &name, WebviewUrl::External("about:blank".parse().ok()?))
         .window_features(features)
         .title("Vela")
         .background_color(bg)
@@ -421,7 +718,20 @@ fn open_popup(app: &AppHandle, features: tauri::webview::NewWindowFeatures) -> O
             let _ = w.set_title(&title);
         })
         .build()
-        .ok()
+        .ok()?;
+    #[cfg(windows)]
+    {
+        let a = app.clone();
+        native::on_close_requested(win.as_ref(), move || {
+            let (a, name) = (a.clone(), name.clone());
+            tauri::async_runtime::spawn(async move {
+                if let Some(w) = a.get_window(&name) {
+                    let _ = w.destroy();
+                }
+            });
+        });
+    }
+    Some(win)
 }
 
 fn activate_tab(app: &AppHandle, id: u32) {
@@ -443,6 +753,21 @@ fn activate_tab(app: &AppHandle, id: u32) {
         }
         prev
     };
+    let left = {
+        let mut t = state(app);
+        let win = t.win(&w);
+        let left = win.page_full.filter(|p| *p != id);
+        if left.is_some() {
+            win.page_full = None;
+        }
+        left
+    };
+    if let Some(p) = left {
+        if let Some(v) = app.get_webview(&label(p)) {
+            let _ = v.eval("document.exitFullscreen&&document.exitFullscreen().catch(()=>{})");
+        }
+        apply_full(app, &w);
+    }
     let woke = state(app).asleep.remove(&id);
     if let Some(u) = woke {
         let target = Url::parse(&u).ok().filter(|x| x.scheme() == "https" || x.scheme() == "http");
@@ -501,7 +826,7 @@ async fn close_tab(app: AppHandle, id: u32) {
         }
     }
     let Some(w) = owner(&app, id) else { return };
-    let (next, last) = {
+    let (next, last, full) = {
         let mut t = state(&app);
         let win = t.win(&w);
         let Some(pos) = win.order.iter().position(|x| *x == id) else { return };
@@ -518,8 +843,13 @@ async fn close_tab(app: AppHandle, id: u32) {
         t.asleep.remove(&id);
         t.hidden_at.remove(&id);
         t.meta.remove(&id);
-        (next, last)
+        t.zooms.remove(&id);
+        let full = t.wins.get_mut(&w).is_some_and(|x| x.page_full.take_if(|p| *p == id).is_some());
+        (next, last, full)
     };
+    if full {
+        apply_full(&app, &w);
+    }
     if last && w != MAIN {
         state(&app).owner.remove(&id);
         if let Some(win) = app.get_window(&w) {
@@ -629,8 +959,14 @@ async fn overlay_fit(app: AppHandle, webview: tauri::Webview, h: f64) {
 }
 
 #[tauri::command]
-async fn overlay_hide(app: AppHandle, webview: tauri::Webview) {
+async fn overlay_hide(app: AppHandle, webview: tauri::Webview, back: Option<bool>) {
     let wl = win_of(&webview);
+    if back == Some(true) {
+        let active = state(&app).active_in(&wl);
+        if let Some(v) = active.and_then(|id| app.get_webview(&label(id))) {
+            let _ = v.set_focus();
+        }
+    }
     if let Some(ov) = app.get_webview(&ov_label(&wl)) {
         let _ = ov.hide();
     }
@@ -724,6 +1060,7 @@ async fn clear_browsing_data(app: AppHandle) {
 
 const PASSWORDS_JS: &str = include_str!("../../ui/passwords.js");
 const MINI_JS: &str = include_str!("../../ui/mini.js");
+const STORE_JS: &str = include_str!("../../ui/storepage.js");
 
 fn mini_label(id: u32) -> String {
     format!("mini-{id}")
@@ -1233,8 +1570,7 @@ async fn ext_install(app: AppHandle, store: String, id: String) -> Result<String
         .await
         .map_err(|e| e.to_string())??;
 
-    let mut list = ext::load(&app);
-    if let Some(old) = list.iter().find(|m| m.store == store && m.sid == id) {
+    if let Some(old) = ext::load(&app).iter().find(|m| m.store == store && m.sid == id) {
         engine_remove(&app, old.wid.clone()).await;
     }
     let ui = ui_view(&app)?;
@@ -1247,6 +1583,7 @@ async fn ext_install(app: AppHandle, store: String, id: String) -> Result<String
                 meta.name = st.name;
             }
             let name = meta.name.clone();
+            let mut list = ext::load(&app);
             list.retain(|m| !(m.store == store && m.sid == id));
             list.push(meta);
             ext::save(&app, &list);
@@ -1434,26 +1771,15 @@ async fn toggle_devtools(app: AppHandle, id: u32) {
         if let Some(h) = existing.filter(|h| native::is_window(*h)) {
             native::close(h);
             state(&app).devtools.remove(&id);
-            if let Some(w) = owner(&app, id) {
-                layout(&app, &w);
-            }
             return;
         }
         let Some(view) = app.get_webview(&label(id)) else { return };
         let Some(pid) = native::open_devtools(&view) else { return };
         let known: Vec<isize> = state(&app).devtools.values().copied().collect();
-        let Some(w) = owner(&app, id) else { return };
-        let parent = app.get_window(&w).and_then(|x| x.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
         for _ in 0..40 {
             sleep(75).await;
             if let Some(h) = native::find_devtools(pid, &known) {
-                native::embed(h, parent);
-                if let Some(ui) = app.get_webview(&ui_label(&w)) {
-                    native::remember_ui(&ui);
-                }
                 state(&app).devtools.insert(id, h);
-                layout(&app, &w);
-                watch_devtools(app.clone(), id, h);
                 return;
             }
         }
@@ -1464,45 +1790,28 @@ async fn sleep(ms: u64) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(ms))).await;
 }
 
-#[cfg(windows)]
-fn watch_devtools(app: AppHandle, id: u32, h: isize) {
-    tauri::async_runtime::spawn(async move {
-        loop {
-            sleep(400).await;
-            if !native::is_window(h) {
-                let removed = {
-                    let mut t = state(&app);
-                    if t.devtools.get(&id) == Some(&h) {
-                        t.devtools.remove(&id);
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if removed {
-                    let a = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        if let Some(w) = owner(&a, id) {
-                            layout(&a, &w);
-                        }
-                    });
-                }
-                return;
-            }
-            if !state(&app).devtools.values().any(|x| *x == h) {
-                return;
-            }
-        }
-    });
-}
-
 pub(crate) fn on_shortcut(app: &AppHandle, id: u32, action: &'static str) {
     match action {
         "devtools" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move { toggle_devtools(app, id).await });
         }
+        "fullscreen" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(w) = owner(&app, id) {
+                    toggle_f11(&app, &w);
+                }
+            });
+        }
+        "zoom-in" | "zoom-out" | "zoom-reset" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { zoom_step(&app, id, &action[5..]) });
+        }
         "focus-address" => {
+            if let Some(w) = owner(app, id).filter(|w| state(app).wins.get(w).is_some_and(|x| x.full())) {
+                toggle_f11(app, &w);
+            }
             let ui = tab_ui(app, id);
             if let Some(v) = app.get_webview(&ui) {
                 let _ = v.set_focus();
@@ -1532,7 +1841,7 @@ async fn vpn_ping(targets: Vec<(String, u16)>) -> Vec<Option<u32>> {
 #[tauri::command]
 async fn vpn_connect(app: AppHandle, uri: String, name: String) -> Result<u32, String> {
     let _ = app.emit("vpn-state", serde_json::json!({ "state": "connecting", "name": name }));
-    let dir = app.path().app_local_data_dir().unwrap_or_default().join("vpn");
+    let dir = data_dir(&app).join("vpn");
     let res = tauri::async_runtime::spawn_blocking(move || vpn::connect(&uri, &dir))
         .await
         .map_err(|e| e.to_string())?;
@@ -1547,6 +1856,11 @@ async fn vpn_connect(app: AppHandle, uri: String, name: String) -> Result<u32, S
 async fn vpn_disconnect(app: AppHandle) {
     tauri::async_runtime::spawn_blocking(vpn::stop).await.ok();
     let _ = app.emit("vpn-state", serde_json::json!({ "state": "off" }));
+}
+
+#[tauri::command]
+async fn vpn_traffic() -> (u64, u64) {
+    vpn::traffic()
 }
 
 #[tauri::command]
@@ -1617,6 +1931,8 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
         .map_err(|_| "Не удалось скачать обновление".to_string())?;
     let _ = app.emit("update-ready", ());
     vpn::stop();
+    #[cfg(windows)]
+    instance::release();
     update.install(bytes).map_err(|e| format!("Не удалось установить обновление: {e}"))?;
     app.restart();
 }
@@ -1635,7 +1951,7 @@ fn sleep_idle_tabs(app: &AppHandle) {
             .owner
             .keys()
             .copied()
-            .filter(|id| !t.is_active(*id) && !t.asleep.contains_key(id) && !t.devtools.contains_key(id) && !t.minis.contains(id))
+            .filter(|id| !t.is_active(*id) && !t.asleep.contains_key(id) && !t.devtools.get(id).is_some_and(|h| native::is_window(*h)) && !t.minis.contains(id))
             .filter(|id| t.hidden_at.get(id).is_some_and(|h| h.elapsed() >= Duration::from_secs(t.sleep_mins * 60)))
             .collect();
         (t.sleep_mins, list)
@@ -1841,10 +2157,6 @@ fn move_tab(app: &AppHandle, id: u32, to: &str) -> bool {
         return false;
     }
     let Some(target) = app.get_window(to) else { return false };
-    #[cfg(windows)]
-    if let Some(h) = state(app).devtools.remove(&id) {
-        native::close(h);
-    }
     let (next, empty) = {
         let mut t = state(app);
         let src = t.win(&from);
@@ -2047,6 +2359,11 @@ async fn window_drag(app: AppHandle, webview: tauri::Webview) {
 }
 
 fn main() {
+    let urls = defaults::from_args(std::env::args().skip(1));
+    if !instance::claim(&urls) {
+        return;
+    }
+    *STARTUP.lock().unwrap() = urls;
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State(Mutex::new(Tabs::default())))
@@ -2060,9 +2377,21 @@ fn main() {
             app_version, update_check, update_status, update_install,
             pw_set_fill, pw_offer_reply, pw_list, pw_reveal, pw_delete, pw_clear, pw_edit, pw_add, pw_import_csv, pw_export_csv,
             import_scan, import_run, welcome_show, welcome_raise, welcome_close, reorder_tabs, set_tab_sleep,
+            toggle_fullscreen, tab_zoom, set_zoom_base, tab_mute, set_color_scheme, vpn_traffic,
+            startup_urls, set_mail, default_status, default_set, ext_page_state,
             window_tabs, tab_detach, tab_prewarm, window_drag
         ])
         .setup(|app| {
+            if let Some(data) = zoom_path(app.handle()).and_then(|p| std::fs::read(p).ok()) {
+                state(app.handle()).sites = serde_json::from_slice(&data).unwrap_or_default();
+            }
+            ext::patch_installed(app.handle());
+            std::thread::spawn(defaults::refresh);
+            let opener = app.handle().clone();
+            instance::serve(move |urls| {
+                let a = opener.clone();
+                tauri::async_runtime::spawn(async move { open_external(&a, urls) });
+            });
             build_window(app.handle(), MAIN, None, LogicalSize::new(1280.0, 800.0))?;
             let sleeper = app.handle().clone();
             tauri::async_runtime::spawn(async move {

@@ -11,6 +11,13 @@
 <style>
   html, body { height: 100%; background: var(--g11); color: var(--gff); }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding-bottom: 6vh; }
+  html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+  html[data-bg="glow"]::before { background: radial-gradient(60% 55% at 50% 108%, var(--acc-a), transparent 70%), radial-gradient(38% 34% at 12% -6%, var(--acc-a), transparent 70%); }
+  html[data-bg="dunes"]::before { background: radial-gradient(90% 60% at 18% 118%, var(--g2e) 0 60%, transparent 60.4%), radial-gradient(80% 52% at 92% 120%, var(--g26) 0 60%, transparent 60.4%), radial-gradient(120% 60% at 55% 124%, var(--g1d) 0 66%, transparent 66.4%); }
+  html[data-bg="image"]::before { background: linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,.42)), var(--home-img) center / cover no-repeat; }
+  html:not([data-bg="none"]) body { background: none; }
+  html[data-bg="image"] .time, html[data-bg="image"] .date, html[data-bg="image"] .tile { color: #fff; text-shadow: 0 1px 14px rgba(0,0,0,.45); }
+  .time[hidden], .date[hidden], .tiles[hidden] { display: none; }
   .time { font-size: 104px; font-weight: 200; letter-spacing: -3px; line-height: 1; font-variant-numeric: tabular-nums; }
   .date { font-size: 15px; color: var(--g88); margin-top: -14px; }
   form {
@@ -108,8 +115,20 @@ function applyEngine() {
   form.action = e.url; q.name = e.param;
   q.placeholder = 'Найти в ' + (e.name === 'Яндекс' ? 'Яндексе' : e.name);
 }
+function applyLook() {
+  const s = settings();
+  timeEl.hidden = !s.homeClock;
+  dateEl.hidden = !s.homeDate;
+  dateEl.style.marginTop = s.homeClock ? '' : '0';
+  document.getElementById('tiles').hidden = !s.homeTiles;
+  const img = s.homeBg === 'image' ? Store.get('homeImage', '') : '';
+  document.documentElement.style.setProperty('--home-img', img.startsWith('data:image/jpeg;base64,') ? `url("${img}")` : 'none');
+  document.documentElement.dataset.bg = s.homeBg === 'image' && !img ? 'none' : s.homeBg;
+}
 applyEngine();
-Store.onChange('settings', applyEngine);
+applyLook();
+Store.onChange('settings', () => { applyEngine(); applyLook(); });
+Store.onChange('homeImage', applyLook);
 
 form.addEventListener('submit', (e) => {
   const v = q.value.trim();
